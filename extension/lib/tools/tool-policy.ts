@@ -52,6 +52,7 @@ export const TOOL_POLICY: Readonly<Record<string, ToolPolicy | Withheld>> = {
 	bus_list_spaces: discoverable("read"),
 	bus_list_participants: discoverable("read"),
 	bus_list_topics: discoverable("read"),
+	bus_list_topic_subscribers: discoverable("read"),
 	bus_inbox_read: discoverable("read"),
 	bus_inbox_ack: "withheld",
 	bus_list_admins: discoverable("read"),

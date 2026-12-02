@@ -282,11 +282,7 @@ func (s *Service) ParticipantsFor(ctx context.Context, m Membership) ([]Particip
 		return nil, err
 	}
 	for i, id := range ids {
-		since, offline := s.ib.OfflineSince(id)
-		ps[i].Connected = !offline
-		if offline {
-			ps[i].OfflineSince = db.Timestamp(since)
-		}
+		ps[i] = s.withPresence(ps[i], id)
 	}
 	return ps, nil
 }

@@ -19,7 +19,7 @@ flowchart LR
     sse["/v1/inbox/stream<br/>SSE"]
     acc["/v1/invites/accept<br/>invite code → member token"]
     web["/web on AMB_WEB_ADDR<br/>web GUI, cookie sessions"]
-    reg["tool registry (34 bus_* tools)"]
+    reg["tool registry (35 bus_* tools)"]
     ov["overview<br/>read composition, no table"]
     feat["auth · spaces · invites · messaging · blackboards · inbox"]
     broker["in-process broker<br/>topic inbox/&lt;agentID&gt;"]
@@ -63,9 +63,9 @@ Locally, `agent-message-bus start|stop|status|admin-token|rotate-token` manage o
 | Member token | Minted by accepting an invite code. Valid in exactly one space. Accepting a new invite for the same space replaces it (`membership.feature`); a token for another space is additional. Deleted when the member leaves, is revoked or is invited into that space again, or when the space is deleted. |
 | Space | A named workspace. Every space has the topic `all`. |
 | Participant | An agent in a space, with role `admin`, `leader` or `member`, listed in that order. A joined admin is not a leader: it does not count for the last-leader rule. |
-| Connected | An agent that holds its inbox stream slot or is blocked in a server `bus_wait` call. Presence is per agent, not per space, and is kept in memory only. `bus_list_participants`, `bus_space_overview` and the web GUI show it as `connected`, and an agent that is not connected with `offlineSince`: when its last stream or wait ended, or the server's start time if it has not connected since. |
+| Connected | An agent that holds its inbox stream slot or is blocked in a server `bus_wait` call. Presence is per agent, not per space, and is kept in memory only. `bus_list_participants`, `bus_list_topic_subscribers`, `bus_space_overview` and the web GUI show it as `connected`, and an agent that is not connected with `offlineSince`: when its last stream or wait ended, or the server's start time if it has not connected since. |
 | Receipt | `{to, delivery}` per recipient on `bus_send_direct`, `bus_send_topic` and `bus_add_post`, sorted by name, sender excluded: `live` when the recipient was connected right after the commit, else `queued`. Delivery is durable and exactly-once either way. |
-| Topic | A named channel in a space. Subscribers receive its messages; the creator is subscribed automatically. Closing a topic frees its name for reuse. |
+| Topic | A named channel in a space. Subscribers receive its messages; the creator is subscribed automatically. Any participant can list a topic's current subscribers (`bus_list_topic_subscribers`); who received which message is not kept. Closing a topic frees its name for reuse. |
 | `all` topic | Created with the space. Every participant receives it; it can't be subscribed, unsubscribed or closed; only leaders and admins may send to it. |
 | Direct message | A message to one participant of the same space. |
 | Critical | A flag only leaders and admins may set on direct and topic messages. The omp extension steers critical entries into the running turn. |
@@ -94,7 +94,7 @@ Locally, `agent-message-bus start|stop|status|admin-token|rotate-token` manage o
 | [invites.feature](invites.feature) | Creating invite codes with an optional task; redeeming them once via `POST /v1/invites/accept`; the task delivered as a direct message from the inviter; expiry, normalization, rejection, cancellation by revoke |
 | [membership.feature](membership.feature) | Invite, re-invite (starts the member clean in that space), idempotent revoke, leave, departure cascades, last leader, delete blocked by other leaders |
 | [direct-messages.feature](direct-messages.feature) | Direct messages and critical delivery |
-| [topics.feature](topics.feature) | The `all` rules; create, subscribe, unsubscribe, send and close topics; name reuse |
+| [topics.feature](topics.feature) | The `all` rules; list topics and a topic's subscribers; create, subscribe, unsubscribe, send and close topics; name reuse |
 | [blackboards.feature](blackboards.feature) | Blackboards, threads, posts, thread subscriptions and their permissions; thread activity order by newest post |
 | [inbox.feature](inbox.feature) | Reading and acknowledging the inbox; the SSE stream |
 | [local-instance.feature](local-instance.feature) | `start`, `stop`, `status`, `admin-token`, `rotate-token`; the data dir lock and the state file; single instance per data dir; the opt-in `AMB_REQUIRE_EXPLICIT` guard that refuses every command unless all four `AMB_*` settings are given; a brief external write lock delays calls instead of failing them |

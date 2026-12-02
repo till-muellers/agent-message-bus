@@ -1,6 +1,6 @@
-// Package overview composes read-only views: one space at a glance (bus_space_overview)
-// and the web GUI state, from the spaces, messaging, blackboards, invites and inbox
-// services. It owns no table.
+// Package overview composes read-only views: one space at a glance (bus_space_overview),
+// a topic's subscribers (bus_list_topic_subscribers) and the web GUI state, from the
+// spaces, messaging, blackboards, invites and inbox services. It owns no table.
 package overview
 
 import (
@@ -25,10 +25,12 @@ type spaceReader interface {
 	Whoami(ctx context.Context, p auth.Principal) (spaces.WhoamiResult, error)
 	Listing(ctx context.Context, p auth.Principal) ([]spaces.Listed, error)
 	ParticipantsFor(ctx context.Context, m spaces.Membership) ([]spaces.Participant, error)
+	ParticipantsAmong(ctx context.Context, m spaces.Membership, ids []int64) ([]spaces.Participant, error)
 }
 
 type topicLister interface {
 	TopicsFor(ctx context.Context, m spaces.Membership) ([]messaging.TopicInfo, error)
+	SubscriberIDsFor(ctx context.Context, m spaces.Membership, topic string) ([]int64, error)
 }
 
 type boardReader interface {

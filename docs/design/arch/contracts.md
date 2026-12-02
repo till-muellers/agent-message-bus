@@ -37,8 +37,9 @@ PO decisions applied (2026-10-26): PO-1 one log line per GUI change; PO-2 tiers 
 | 6b | 32 | `bus_revoke_admin` |
 | 8 | 33 | `bus_space_overview` |
 | 9 | 34 | `bus_wait` |
+| ws3 | 35 | `bus_list_topic_subscribers` |
 
-Final: **34 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is extension-local; it appears only in the TOOLS.md "omp extension" section (slice 3). Each slice sets the absolute count in `tools/registry_test.go:11`, `rpc/handler_test.go:159`, `spec/transports.feature:54-57,191`, `spec/README.md:21`, `server/README.md:69`. (REVIEW plans 32 at slice 6; the split into 6a/6b passes through 31.)
+Final: **35 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is extension-local; it appears only in the TOOLS.md "omp extension" section (slice 3). Each slice sets the absolute count in `tools/registry_test.go:11`, `rpc/handler_test.go:159`, `spec/transports.feature:54-57,191`, `spec/README.md:21`, `server/README.md:69`, `README.md:9`. (REVIEW plans 32 at slice 6; the split into 6a/6b passes through 31.)
 
 ---
 
@@ -95,6 +96,14 @@ Final: **34 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is
 - Errors: `invalid "timeoutSeconds must be 1..300"`.
 - The omp extension registers a local shadow with the same name and schema (`omp-parity/omp-tools.feature:129-188`); it should copy the schema from `GET /v1/tools`.
 
+### 2.6 `bus_list_topic_subscribers` [ws3] — Fixed (`server/spec/topics.feature`, rule "Listing a topic's subscribers")
+
+- Group `Direct messages & topics`. Access: `Participants and admins; no side effects.`
+- Args: `{"space": string, "topic": string}` required.
+- Result: `[{"name", "role", "connected", "offlineSince"?}]`, the shape and order of `bus_list_participants` (§3.2, §3.4): the topic's current subscribers, the caller included when subscribed; `all` lists every participant (an admin that has not joined is none); `[]` when nobody is subscribed. No history.
+- Errors: `invalid "space is required"` / `"topic is required"`; `not_found "space nope not found"`; `forbidden "token is not valid for space beta"`; `forbidden "not a participant of space demo"`; `not_found "topic dev not found in space demo"` for an unknown or closed topic.
+- Additive; the extension only lists it in its tool policy (`discoverable`, `read`), so no protocol bump.
+
 ---
 
 ## 3. Changed tools
@@ -114,7 +123,7 @@ Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature`, ru
 | `bus_list_admins` | — | Admins only; no side effects. |
 | `bus_whoami` | Any token; no side effects. | Any token; no side effects. |
 | `bus_list_spaces` | Leaders see all spaces, members only their own; no side effects. | Leaders and admins see all spaces, members only their own; no side effects. |
-| `bus_list_participants`, `bus_list_topics`, `bus_list_blackboards`, `bus_list_threads`, `bus_read_thread` | Participants only; no side effects. | Participants and admins; no side effects. |
+| `bus_list_participants`, `bus_list_topics`, `bus_list_topic_subscribers`, `bus_list_blackboards`, `bus_list_threads`, `bus_read_thread` | Participants only; no side effects. | Participants and admins; no side effects. |
 | `bus_space_overview` ✔ | — | Participants and admins; no side effects. |
 | `bus_create_space`, `bus_join_space` | Leaders only. | Leaders and admins. |
 | `bus_leave_space` | Participants only. | Participants. |
