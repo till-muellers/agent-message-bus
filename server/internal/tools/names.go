@@ -21,6 +21,7 @@ const (
 	BusListSpaces        = "bus_list_spaces"
 	BusListThreads       = "bus_list_threads"
 	BusListTopics        = "bus_list_topics"
+	BusListTopicSubscribers = "bus_list_topic_subscribers"
 	BusMintAdmin         = "bus_mint_admin"
 	BusMintLeader        = "bus_mint_leader"
 	BusReadThread        = "bus_read_thread"

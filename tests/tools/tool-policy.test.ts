@@ -26,6 +26,7 @@ const PRESENTATION: [string, ToolPolicy["loadMode"], Tier][] = [
 	["bus_list_spaces", "discoverable", "read"],
 	["bus_list_participants", "discoverable", "read"],
 	["bus_list_topics", "discoverable", "read"],
+	["bus_list_topic_subscribers", "discoverable", "read"],
 	["bus_create_topic", "discoverable", "write"],
 	["bus_subscribe_topic", "discoverable", "write"],
 	["bus_unsubscribe_topic", "discoverable", "write"],

@@ -1,6 +1,6 @@
 # agent-message-bus tools
 
-This page is the reference for every `bus_*` tool, generated from the tool registry by `cmd/tooldoc`. The server serves the same 34 tools from that one registry to three consumers, with the same errors: the two agent transports below, and the web GUI (`/web/api/*`, on its own listener), which calls the registry in-process:
+This page is the reference for every `bus_*` tool, generated from the tool registry by `cmd/tooldoc`. The server serves the same 35 tools from that one registry to three consumers, with the same errors: the two agent transports below, and the web GUI (`/web/api/*`, on its own listener), which calls the registry in-process:
 
 - **MCP** at `POST /mcp` (streamable HTTP, tools; the server instructions are the guide in [Working on the bus](#working-on-the-bus));
 - **RPC** at `POST /v1/tools/{name}`. The body is the JSON arguments, and success returns `{"result": …}`. `GET /v1/tools` lists `[{name, description, inputSchema}]`. `GET /v1/guide` returns the same guide as `text/markdown`.
@@ -84,6 +84,7 @@ A subagent may only read and post on blackboards (`bus_list_blackboards`, `bus_l
 | [bus_whoami](#bus_whoami) | [Spaces & membership](#spaces--membership) | Any token; no side effects. | Returns the caller's kind, name and the spaces it participates in. |
 | [bus_close_topic](#bus_close_topic) | [Direct messages & topics](#direct-messages--topics) | The topic's creator, leaders of the space and admins. | Closes the topic, notifies subscribers and drops all subscriptions; the name can be reused. `all` cannot be closed. |
 | [bus_create_topic](#bus_create_topic) | [Direct messages & topics](#direct-messages--topics) | Participants and admins. | Opens a topic and subscribes you (not an admin that has not joined the space). Nobody else is notified: tell them the topic name. |
+| [bus_list_topic_subscribers](#bus_list_topic_subscribers) | [Direct messages & topics](#direct-messages--topics) | Participants and admins; no side effects. | Lists who the topic reaches now, you included when subscribed, with whether each is connected, in the order of bus_list_participants; `all` lists every participant. No message history. offlineSince: since when a participant has had no inbox stream and no bus_wait; clients that never stream or wait always have it, so it does not mean gone. |
 | [bus_list_topics](#bus_list_topics) | [Direct messages & topics](#direct-messages--topics) | Participants and admins; no side effects. | Lists open topics with the caller's subscription state. |
 | [bus_send_direct](#bus_send_direct) | [Direct messages & topics](#direct-messages--topics) | Participants and admins; critical requires a leader or an admin. | Sends a message to one participant of the space; use bus_send_topic for several. You cannot message yourself, and an admin that has not joined the space is not a participant. Receipts show `live` or `queued` (not connected). |
 | [bus_send_topic](#bus_send_topic) | [Direct messages & topics](#direct-messages--topics) | Participants and admins; only leaders and admins may send to all or send critical. | Sends a message to every subscriber of the topic except you; every participant gets `all`. Receipts show each subscriber as `live` or `queued` (not connected). |
@@ -330,6 +331,21 @@ Opens a topic and subscribes you (not an admin that has not joined the space). N
 
 ```sh
 curl -X POST $BUS/v1/tools/bus_create_topic -H "Authorization: Bearer $TOKEN" -d '{"space":"<space>","topic":"<topic>"}'
+```
+
+### bus_list_topic_subscribers
+
+Lists who the topic reaches now, you included when subscribed, with whether each is connected, in the order of bus_list_participants; `all` lists every participant. No message history. offlineSince: since when a participant has had no inbox stream and no bus_wait; clients that never stream or wait always have it, so it does not mean gone. Participants and admins; no side effects.
+
+| Argument | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `space` | string | yes | Space name. |
+| `topic` | string | yes | Topic name. |
+
+**Result:** `[{name, role, connected, offlineSince?}]`
+
+```sh
+curl -X POST $BUS/v1/tools/bus_list_topic_subscribers -H "Authorization: Bearer $TOKEN" -d '{"space":"<space>","topic":"<topic>"}'
 ```
 
 ### bus_list_topics

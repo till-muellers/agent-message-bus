@@ -64,9 +64,9 @@ func closeTopic(ctx context.Context, q db.DBTX, topicID int64, at string) error 
 	return nil
 }
 
-func subscriberIDs(ctx context.Context, q db.DBTX, topicID, except int64) ([]int64, error) {
+func subscriberIDs(ctx context.Context, q db.DBTX, topicID int64) ([]int64, error) {
 	ids, err := db.QueryIDs(ctx, q, `SELECT agent_id FROM topic_subscriptions
-		WHERE topic_id = ? AND agent_id != ? ORDER BY agent_id`, topicID, except)
+		WHERE topic_id = ? ORDER BY agent_id`, topicID)
 	if err != nil {
 		return nil, fmt.Errorf("listing subscribers of topic %d: %w", topicID, err)
 	}
