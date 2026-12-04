@@ -4,7 +4,7 @@
  * memory and deleted from the environment so child processes and subagents
  * do not inherit them.
  */
-import { type ActiveCredentials, trimUrl } from "../bus/credentials.ts";
+import { type ActiveCredentials, trimUrl } from "../../pi/lib/bus/credentials.ts";
 
 export interface BusEnv {
 	/** `AGENT_BUS_URL` + `AGENT_BUS_TOKEN`, when both were set. */

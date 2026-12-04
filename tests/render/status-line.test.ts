@@ -1,6 +1,6 @@
 /** The unread posts per thread in the status line (`client.md` §3.5, `omp-blackboards.feature` rule 4). */
 import { describe, expect, test } from "bun:test";
-import type { Entry } from "../../extension/lib/bus/entry.ts";
+import type { Entry } from "../../extension/pi/lib/bus/entry.ts";
 import { createUnreadPosts, STATUS_KEY } from "../../extension/lib/render/status-line.ts";
 import { entry } from "../fakes.ts";
 

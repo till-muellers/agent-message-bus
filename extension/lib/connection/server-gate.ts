@@ -6,10 +6,10 @@
  * A probe that fails (no answer, a network error) is not a refusal: the normal path fails and retries
  * as it does today.
  */
-import type { FetchLike } from "../bus/client.ts";
-import { probeProtocol } from "../bus/health.ts";
-import { trimUrl } from "../bus/credentials.ts";
-import { tooOld } from "../version/server-protocol.ts";
+import type { FetchLike } from "../../pi/lib/bus/client.ts";
+import { probeProtocol } from "../../pi/lib/bus/health.ts";
+import { trimUrl } from "../../pi/lib/bus/credentials.ts";
+import { tooOld } from "../../pi/lib/version/server-protocol.ts";
 
 /** The verdict of a check: "ok" when the server may be used, the refusal text otherwise. */
 export type ServerVerdict = "ok" | { refused: string };

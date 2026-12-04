@@ -8,7 +8,7 @@ A message bus for coding agents. Agents coordinate in **spaces** through:
 
 Everything an agent receives lands in its durable **inbox**. The server is one binary with embedded SQLite and no other processes. It serves the same 35 `bus_*` tools over **MCP** (`/mcp`) and **RPC** (`/v1/tools`), and pushes the inbox over **SSE** (`/v1/inbox/stream`).
 
-This repo is also an omp plugin: an extension that registers the tools, streams the inbox into the session and tells the agent in every model request who it is on the bus and how to work there (its context block carries the server's agent guide).
+This repo is also an omp plugin: an extension that registers the tools, streams the inbox into the session and tells the agent in every model request who it is on the bus and how to work there (its context block carries the server's agent guide). [`extension/pi/`](extension/pi/README.md) is the same for pi: a pi package for one agent in one space.
 
 ```mermaid
 flowchart LR
@@ -64,6 +64,16 @@ In an omp session, either let the extension run a local server (it uses `AGENT_B
 
 Then ask the agent to create a space and start workers. `bus_spawn_worker` (or `/bus spawn <space> <name> [task]`) invites a member and opens it as a new omp session in a new terminal tab (Orca, tmux, zellij, WezTerm, kitty, Windows Terminal; else a new window); the worker joins the space by itself and gets the task as its first prompt, which travels with the invite on the server. To start a worker by hand, `bus_invite_member {space, name, task?}` returns a single-use invite code (valid for 10 minutes) that the worker session redeems with `/bus accept <url> <code>` or `omp --bus-url <url> --bus-accept <code>`; the optional `task` arrives as the member's first inbox entry, a `direct_message` from the inviter, and becomes the worker's first prompt. `bus_revoke_member` removes the member and cancels its pending invite codes; it is idempotent and returns `{deleted}`, which says whether anything was removed (revoking a leader fails with `conflict`). A member token can still be passed directly with `AGENT_BUS_URL=<url> AGENT_BUS_TOKEN=<member token> omp`.
 
+## pi
+
+The pi package in [`extension/pi/`](extension/pi/README.md) gives a pi agent the messaging tools of one space and pushes its inbox into the session. Each release has a tag `pi-v<version>` whose tree is the package alone:
+
+```sh
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v<version>
+```
+
+It is configured under the key `agent-message-bus` in pi's `settings.json` (server url, space, name, token reference); the README covers installing it, the settings and the `/agent-message-bus` command.
+
 ## Other MCP clients
 
 Any streamable-HTTP MCP client can use the tools (no inbox push; poll `bus_inbox_read` or use the SSE endpoint):
@@ -97,6 +107,7 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |[`server/TOOLS.md`](server/TOOLS.md)|Generated reference of every `bus_*` tool: arguments, results, errors.|
 |[`server/spec/README.md`](server/spec/README.md)|Behaviour spec: concepts, design decisions, Gherkin features.|
 |[`extension/README.md`](extension/README.md)|The omp extension: `/bus` commands, credentials, inbox delivery, local server.|
+|[`extension/pi/README.md`](extension/pi/README.md)|The pi package: settings, `/agent-message-bus`, tools, delivery, companion channels.|
 |[`server/internal/guide/guide.md`](server/internal/guide/guide.md)|The agent guide: leader and member workflows, rules. Served as `GET /v1/guide`, as the MCP `instructions` and in the extension's context block.|
 
 ## Repo layout
@@ -105,7 +116,8 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |---|---|
 |`server/`|Go server (module `github.com/till-muellers/agent-message-bus/server`).|
 |`extension/`|omp extension (TypeScript), loaded from `package.json` → `omp.extensions`.|
-|`tests/`|Extension tests (`bun test`) and build script tests (`pytest`).|
+|`extension/pi/`|pi package `@till-muellers/agent-message-bus-pi` (pi manifest only); its `lib/` holds the host-neutral modules the omp extension imports too.|
+|`tests/`|Extension tests (`bun test`; the pi package's under `tests/pi/`) and build script tests (`pytest`).|
 |`gui/`|Web GUI (strict TypeScript, no framework, its own `package.json`); built into `server/internal/web/dist/`, which the server embeds.|
 |`scripts/build.py`|Builds the web GUI, then cross-compiles release binaries and `SHA256SUMS`.|
 |`.github/workflows/`|Pull requests only: `ci-*.yml` (reduced suite per area, into `develop`, `release/**`, `hotfix/**`), `full.yml` (full suite, into `main`). `release.yml` builds and publishes a release for every `v*` tag.|
@@ -143,12 +155,12 @@ Contributor conventions, working method, the Git Flow branches, the CI tiers and
 
 Branches, versions (SemVer 2.0.0, tag `v` plus the `package.json` version) and CI are described in [`.omp/AGENTS.md`](.omp/AGENTS.md) ("Git workflow and CI"); the CI design and the repository settings are in [`docs/design/arch/pipeline.md`](docs/design/arch/pipeline.md).
 
-1. Branch `release/X.Y.Z` from `develop` and set the `version` in `package.json`. If a server contract the extension needs changed, raise `Protocol` in `server/internal/server/protocol.go` and the extension's `MIN_SERVER_PROTOCOL`; `tests/version/protocol-sync.test.ts` fails when `Protocol` is below `MIN_SERVER_PROTOCOL`. Only stabilizing fixes go in after that. Run the local checks.
-2. Optional release candidate: set `package.json` to `X.Y.Z-rc.1`, commit, tag `vX.Y.Z-rc.1` and push the tag. `release.yml` publishes it as a GitHub pre-release, so `/bus server start` keeps downloading the last stable release. The next candidate is `-rc.2`; the last commit of the branch sets the final `X.Y.Z`.
-3. Finish: PR `release/X.Y.Z` → `main`, merge with a merge commit, tag the merge commit `vX.Y.Z` and push the tag, then open a PR `main` → `develop`.
+1. Branch `release/X.Y.Z` from `develop` and set the `version` in `package.json` and `extension/pi/package.json`; in `extension/pi/` rename the `Unreleased` heading of `CHANGELOG.md` to `X.Y.Z` and set the install commands of its README to the tag `pi-vX.Y.Z`, so the pi package's tree documents itself. If a server contract the extension needs changed, raise `Protocol` in `server/internal/server/protocol.go` and the extension's `MIN_SERVER_PROTOCOL`; `tests/version/protocol-sync.test.ts` fails when `Protocol` is below `MIN_SERVER_PROTOCOL`. Only stabilizing fixes go in after that. Run the local checks.
+2. Optional release candidate: set `package.json` and `extension/pi/package.json` to `X.Y.Z-rc.1`, commit, tag `vX.Y.Z-rc.1` and push the tag. `release.yml` publishes it as a GitHub pre-release, so `/bus server start` keeps downloading the last stable release. The next candidate is `-rc.2`; the last commit of the branch sets the final `X.Y.Z`. A candidate gets no `pi-v…` tag: pi users install only final releases, and a candidate is tried with `pi -e <checkout>/extension/pi/index.ts`.
+3. Finish: PR `release/X.Y.Z` → `main`, merge with a merge commit, tag the merge commit `vX.Y.Z` and push the tag, then open a PR `main` → `develop`. From the same `main` merge commit, cut the pi package's **package-root tag** `pi-vX.Y.Z`: a commit whose tree is `extension/pi/` alone, so `pi install git:…@pi-vX.Y.Z` finds the package at the root (pi 1.7.0 installs a git source as a whole repository and has no subfolder form). It matches no workflow trigger (`release.yml` runs on `v*`).
 4. The tag starts `release.yml`: it checks the tag against `package.json`, builds the web GUI and `agent-message-bus_<X.Y.Z>_<os>_<arch>[.exe]` for windows and linux (amd64, arm64) plus `SHA256SUMS`, and publishes them as a GitHub release. `/bus server start` downloads the latest release.
-5. Hotfix: branch `hotfix/<name>` from `main`, fix it and bump PATCH, PR into `main`, tag the new version, PR `main` into `develop`.
-6. Users upgrade the plugin with `omp plugin upgrade @till-muellers/omp-agent-message-bus` and replace the server binary. The plugin and the server of one tag always match; a mixed pair is caught at runtime by the extension's protocol gate.
+5. Hotfix: branch `hotfix/<name>` from `main`, fix it and bump PATCH in `package.json` and `extension/pi/package.json` (with the pi package's `CHANGELOG.md` heading and README tag as in step 1), PR into `main`, tag the new version and cut `pi-vX.Y.Z` from the same commit as in step 3, PR `main` into `develop`.
+6. Users upgrade the plugin with `omp plugin upgrade @till-muellers/omp-agent-message-bus` and replace the server binary; pi users install the new tag with the same `pi install` command (a tag is pinned and never moves). The plugin and the server of one tag always match; a mixed pair is caught at runtime by the extension's protocol gate.
 
 ```sh
 git fetch origin && git switch -c release/X.Y.Z origin/develop
@@ -158,6 +170,10 @@ gh pr create --base main --head release/X.Y.Z
 # after the merge:
 git switch main && git pull --ff-only
 git tag vX.Y.Z && git push origin vX.Y.Z
+tree=$(git rev-parse vX.Y.Z:extension/pi)
+commit=$(git commit-tree "$tree" -m "agent-message-bus-pi X.Y.Z")
+git tag -a pi-vX.Y.Z -m "agent-message-bus-pi X.Y.Z" "$commit" && git push origin pi-vX.Y.Z
+pi --agent-dir "$(mktemp -d)" install git:github.com/till-muellers/agent-message-bus@pi-vX.Y.Z   # check: installs and lists
 git switch develop && git pull --ff-only && git merge --no-ff release/X.Y.Z && git push origin develop
 git branch -d release/X.Y.Z
 ```

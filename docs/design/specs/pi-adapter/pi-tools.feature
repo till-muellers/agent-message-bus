@@ -39,7 +39,7 @@ Feature: pi adapter tools in the bus's own terms
     Scenario: A direct message without a space
       When the model calls bus_send_direct {to: "worker-2", body: "schema ready"}
       Then the extension calls the server with {space: "demo", to: "worker-2", body: "schema ready"}
-      And the result reads "worker-2: live"
+      And the result reads "Delivered to worker-2."
 
     Scenario: A space sent by the model is rejected
       When the model calls bus_send_topic {space: "other", topic: "dev", body: "hi"}

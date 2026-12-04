@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type BusClient, createClient } from "../../extension/lib/bus/client.ts";
+import { type BusClient, createClient } from "../../extension/pi/lib/bus/client.ts";
 import { type CommandDeps, COMMAND_DESCRIPTION, runCommand, USAGE } from "../../extension/lib/commands/command.ts";
 import { createSessionCredentials, type SessionCredentials } from "../../extension/lib/session/session-credentials.ts";
 import type { CredentialStore } from "../../extension/lib/session/stored-credentials.ts";

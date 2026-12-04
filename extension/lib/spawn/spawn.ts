@@ -3,9 +3,9 @@
  * opens `omp <leader's extension flags> --cwd <cwd> --bus-url <url> --bus-accept <code>`, which joins the space by
  * itself. The code is never returned.
  */
-import { BusError, type BusClient } from "../bus/client.ts";
-import type { ActiveCredentials } from "../bus/credentials.ts";
-import { errorMessage, NOT_LOGGED_IN } from "../bus/errors.ts";
+import { BusError, type BusClient } from "../../pi/lib/bus/client.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
+import { errorMessage, NOT_LOGGED_IN } from "../../pi/lib/bus/errors.ts";
 import type { LaunchCommand, LaunchContext, Launcher } from "../launch/launcher.ts";
 import { pickLauncher } from "../launch/select.ts";
 import { skewError } from "./worker-version.ts";

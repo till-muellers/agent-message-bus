@@ -4,8 +4,8 @@
  * thread and class like a post notice (`isPost`). A successful `bus_read_thread` or the thread's removal clears its
  * thread, a board's removal its threads, logout and a restart clear them all.
  */
-import type { Entry } from "../bus/entry.ts";
-import { isPost, labelOf } from "./entry-label.ts";
+import type { Entry } from "../../pi/lib/bus/entry.ts";
+import { isPost, labelOf } from "../../pi/lib/render/entry-label.ts";
 
 /** The status line key of the extension (`ctx.ui.setStatus`). */
 export const STATUS_KEY = "agent-bus";

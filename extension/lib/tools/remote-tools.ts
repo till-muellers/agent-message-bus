@@ -1,16 +1,17 @@
 /** Mirrors the bus server's tool registry into the omp session. */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { BusClient, RemoteTool } from "../bus/client.ts";
-import type { ActiveCredentials } from "../bus/credentials.ts";
-import { errorMessage, NOT_LOGGED_IN } from "../bus/errors.ts";
+import type { BusClient, RemoteTool } from "../../pi/lib/bus/client.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
+import { errorMessage, NOT_LOGGED_IN } from "../../pi/lib/bus/errors.ts";
 import { toZod } from "../bus/schema.ts";
 import { fixedSender, outgoingCard, sentMessage } from "../render/outgoing-card.ts";
-import { receiptText } from "../render/send-receipt.ts";
+import { receiptText } from "../../pi/lib/render/send-receipt.ts";
 import { threadView } from "../render/thread-view.ts";
 import { toolResult } from "./tool-result.ts";
 import { attribute } from "./attribution.ts";
 import { policyOf, presentationOf, selectTools } from "./tool-policy.ts";
-import { type WaitToolDeps, waitToolDefinition } from "./wait-tool.ts";
+import type { WaitDeps } from "../../pi/lib/delivery/bus-wait.ts";
+import { waitToolDefinition } from "./wait-tool.ts";
 
 /** Per-session registration: tools are fetched and registered once; logout does not reset it. */
 export interface RegistrationState {
@@ -31,7 +32,7 @@ export interface RemoteToolsOptions {
 	/** The id of the subagent that writes through this session; undefined in a main session. */
 	agentId?: string;
 	/** What the local `bus_wait` of a main session waits with; a subagent has none. */
-	wait?: WaitToolDeps;
+	wait?: WaitDeps;
 	/** Told after every successful thread read (a `readsThread` tool): the thread was read. */
 	threadRead?: (space: string, threadId: number) => void;
 	/** Awaited after every successful membership tool: the session's spaces changed. */

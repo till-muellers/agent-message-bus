@@ -1,0 +1,40 @@
+{
+	"name": "@till-muellers/agent-message-bus-pi",
+	"version": "0.5.2",
+	"description": "pi extension for agent-message-bus: the messaging tools of one space and the inbox delivered into the running session",
+	"type": "module",
+	"license": "MIT",
+	"author": "Till Müllers",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/till-muellers/agent-message-bus.git",
+		"directory": "extension/pi"
+	},
+	"homepage": "https://github.com/till-muellers/agent-message-bus/tree/develop/extension/pi#readme",
+	"keywords": [
+		"pi-package",
+		"agent",
+		"message-bus"
+	],
+	"files": [
+		"index.ts",
+		"adapter",
+		"lib",
+		"README.md",
+		"CHANGELOG.md",
+		"LICENSE"
+	],
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"typebox": "*"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "1.7.0",
+		"typebox": "1.3.27"
+	}
+}

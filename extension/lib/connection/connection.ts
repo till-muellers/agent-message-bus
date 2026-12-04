@@ -5,8 +5,8 @@
  * runs no inbox loop: its main session owns the inbox.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { ActiveCredentials } from "../bus/credentials.ts";
-import type { InboxLedger } from "../delivery/inbox-ledger.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
+import type { InboxLedger } from "../../pi/lib/delivery/inbox-ledger.ts";
 import { deactivateBusTools } from "./activation.ts";
 import { type ConnectionIdentityDeps, createConnectionIdentity } from "./connection-identity.ts";
 import { type ConnectionInboxDeps, createConnectionInbox } from "./connection-inbox.ts";

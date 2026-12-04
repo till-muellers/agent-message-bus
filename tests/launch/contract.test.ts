@@ -9,7 +9,7 @@
  * no launcher detected, nobody is invited.
  */
 import { describe, expect, test } from "bun:test";
-import type { BusClient } from "../../extension/lib/bus/client.ts";
+import type { BusClient } from "../../extension/pi/lib/bus/client.ts";
 import { LAUNCHERS } from "../../extension/lib/launch/index.ts";
 import type { LaunchContext, Launcher, WorkerSpec } from "../../extension/lib/launch/launcher.ts";
 import { pickLauncher } from "../../extension/lib/launch/select.ts";

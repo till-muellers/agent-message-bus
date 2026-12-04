@@ -15,7 +15,8 @@ Conventions and working method for contributors and coding agents in this repo.
 |---|---|
 |`server/`|Go server. `main.go`, `cmd/tooldoc/`, `internal/`, `migrations/`, `spec/`.|
 |`extension/`|omp extension (TypeScript). `index.ts` wires `lib/<feature>/`; `lib/shared/` holds generic helpers no feature owns (command argument parsing and the `CommandResult` shape, the owner-only credential file store).|
-|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`, plus `test_*.py` (pytest) for `scripts/`.|
+|`extension/pi/`|pi package (`package.json` with a pi manifest only, a bun workspace of the root). `index.ts` wires `adapter/` (settings, tools, delivery for pi); `lib/<feature>/` holds the host-neutral modules (bus client, delivery, context block, envelopes), which import no harness SDK and which the omp extension imports by relative path.|
+|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`; `tests/pi/` mirrors `extension/pi/` (`adapter/`, `lib/<feature>/`, the fake pi in `fake-pi.ts`); plus `test_*.py` (pytest) for `scripts/`.|
 |`gui/`|Web GUI: `src/` (browser code), `tests/` (bun), `scripts/build.ts` (bundles into `server/internal/web/dist/`), `index.html` (shell template).|
 |`scripts/build.py`|Release build: builds the GUI (`--skip-gui` to skip), cross-compiles the server and writes `SHA256SUMS`.|
 |`scripts/release_version.py`|First step of `release.yml`: the tag is a SemVer version `v<MAJOR.MINOR.PATCH[-PRERELEASE]>` equal to the `package.json` version.|
@@ -98,7 +99,7 @@ Conventions and working method for contributors and coding agents in this repo.
 - `hotfix/<name>`: branched from `main`; PR into `main`, tag the new patch version, PR `main` into `develop`.
 
 ### Versions
-SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
+SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). `extension/pi/package.json` carries the same version (`tests/pi/package.test.ts`), and every release also gets the pi package's package-root tag `pi-v<version>`: a commit holding only the tree of `extension/pi/` at the `main` merge commit tagged `v<version>` (steps in the root [README](../README.md#releasing)). pi 1.7.0 installs a git source as a whole repository and finds a package only at its root, so this tag is how pi users install it. Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
 
 ### CI
 - Local checks are the regular gate (see [Commands](#commands)). CI runs on Linux only; to reproduce a Linux-only failure locally: `wsl -e bash -lc "cd /mnt/d/repos/<worktree>/server && go test ./..."`.
@@ -142,6 +143,10 @@ Facts that are not obvious from the code and that cost time to find out:
 - Use `omp -e <repo>/extension/index.ts`. In omp 18.12, `--plugin-dir <repo>` did not register the extension's flags.
 - Started inside this repo (or one of its worktrees), omp loads the working tree's extension by itself: `.omp/extensions/agent-bus.ts` re-exports `extension/index.ts`. Keep the globally installed plugin removed (`omp plugin uninstall @till-muellers/omp-agent-message-bus`); `omp --no-extensions -e <repo>/extension/index.ts` still isolates one copy.
 - A plugin installed with `omp plugin install` loads as well. Copies with the `agent-bus:instance` handshake (E10c) let only the first one to load run; an older installed copy without it (for example plugin 0.1.0) still registers its `bus_*` tools and `/bus` and opens its own inbox stream next to the working tree. Then smoke-test with `omp --no-extensions -e <repo>/extension/index.ts`, so only the working-tree copy loads.
+
+**Loading the working-tree pi package**
+- `pi --agent-dir <temp> --no-extensions -e <repo>/extension/pi/index.ts`, with the `agent-message-bus` key in `<temp>/settings.json`; a throwaway agent dir keeps `~/.pi/agent` and every bot home untouched. `--mode rpc` drives it like Orca does: commands and prompts as JSON lines on stdin, notices arrive as `extension_ui_request` with `method: "notify"`.
+- pi evaluates the package again on every reload and session switch (no module cache): process-wide state lives on `globalThis` (`adapter/process-state.ts`).
 
 **Env credentials**
 - `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` are read once at load and then deleted from `process.env`.

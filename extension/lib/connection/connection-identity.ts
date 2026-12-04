@@ -3,7 +3,7 @@
  * (`root-publication.ts`); a subagent reads its root session's identity at every call, never the store or the env,
  * so a later promote or logout of the main session reaches its next call.
  */
-import type { ActiveCredentials } from "../bus/credentials.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
 import { type RootIdentities, rootKeyOf } from "../session/root-identities.ts";
 import type { SessionCredentials } from "../session/session-credentials.ts";
 import type { SessionIdentity } from "../session/session-identity.ts";

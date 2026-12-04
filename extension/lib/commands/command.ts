@@ -5,17 +5,17 @@
  * built from.
  */
 import { type CommandResult, parseArgs } from "../shared/command.ts";
-import type { BusClient } from "../bus/client.ts";
+import type { BusClient } from "../../pi/lib/bus/client.ts";
 import type { SessionCredentials } from "../session/session-credentials.ts";
 import type { CredentialStore } from "../session/stored-credentials.ts";
-import { trimUrl } from "../bus/credentials.ts";
-import { errorMessage } from "../bus/errors.ts";
+import { trimUrl } from "../../pi/lib/bus/credentials.ts";
+import { errorMessage } from "../../pi/lib/bus/errors.ts";
 import { type ServerCli, serverCommand } from "../local-server/server-cli.ts";
 import type { SpawnRequest, SpawnResult } from "../spawn/spawn.ts";
 import type { Joined } from "./accept.ts";
 import { installedSkewWarning } from "../version/installed-plugin.ts";
 import type { ServerGate } from "../connection/server-gate.ts";
-import { MIN_SERVER_PROTOCOL } from "../version/server-protocol.ts";
+import { MIN_SERVER_PROTOCOL } from "../../pi/lib/version/server-protocol.ts";
 
 export interface CommandDeps {
 	store: CredentialStore;

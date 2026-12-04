@@ -5,20 +5,21 @@
  * `index.ts` wires the session up; everything the session *is* lives here.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { BusClient } from "../bus/client.ts";
+import type { BusClient } from "../../pi/lib/bus/client.ts";
 import type { CommandResult } from "../shared/command.ts";
 import { acceptInvite, type Joined } from "../commands/accept.ts";
 import { type Connection, createConnection } from "../connection/connection.ts";
 import type { SessionView } from "../connection/session-view.ts";
 import type { ServerGate } from "../connection/server-gate.ts";
-import { type BusContext, createBusContext } from "../context/bus-context.ts";
-import { createBusEvents } from "../delivery/bus-events.ts";
+import { type BusContext, createBusContext } from "../../pi/lib/context/bus-context.ts";
+import { OMP_LINES } from "../context/omp-lines.ts";
+import { createBusEvents } from "../../pi/lib/delivery/bus-events.ts";
 import { subagentTools } from "../tools/tool-policy.ts";
 import type { SessionCredentials } from "./session-credentials.ts";
 import { createSessionCredentials } from "./session-credentials.ts";
 import { createSessionIdentity, type IdentityContext, type SessionChange, type SessionIdentity } from "./session-identity.ts";
 import type { RootIdentities } from "./root-identities.ts";
-import type { ActiveCredentials } from "../bus/credentials.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
 import type { CredentialStore } from "./stored-credentials.ts";
 import type { BusEnv } from "./env.ts";
 
@@ -166,6 +167,7 @@ function connect(deps: SessionDeps, { credentials, identity, view, warn }: Sessi
 		isSub: () => view.sub,
 		agentId: () => view.agentId,
 		subagentTools: subagentTools(),
+		hostLines: OMP_LINES,
 	});
 	return { connection, busContext, self: hooks.self };
 }

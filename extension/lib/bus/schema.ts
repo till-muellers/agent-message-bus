@@ -1,13 +1,6 @@
 /** Converts the bus server's JSON-schema subset into a `pi.zod` schema. */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-
-export interface JsonSchema {
-	type: string;
-	description?: string;
-	properties?: Record<string, JsonSchema>;
-	required?: string[];
-	additionalProperties?: boolean;
-}
+import type { JsonSchema } from "../../pi/lib/bus/json-schema.ts";
 
 export type Zod = ExtensionAPI["zod"];
 type ZodNode = Parameters<Zod["array"]>[0];
