@@ -1,132 +1,134 @@
-Feature: pi adapter configuration like any pi extension
+Feature: pi adapter settings like any pi extension's
   As a pi agent with the bus extension loaded
-  I want the extension configured through pi's own config locations, layering and value syntax
+  I want the extension configured under its own key in pi's settings.json, with pi's layering, trust and secret syntax
   So that it behaves like every other pi extension and several agents on one machine never act under each other's names
 
-  # analysis.md §2. Files: <agent-dir>/agent-message-bus.json (getAgentDir() read at session_start)
-  # and <cwd>/.pi/agent-message-bus.json (only in a trusted project), project keys over agent-directory
-  # keys, then AGENT_BUS_URL / AGENT_BUS_TOKEN as the lowest fallback. Convention: pi-docs extensions.md
-  # (ctx.cwd, ctx.isProjectTrusted) and examples/extensions/preset.ts; value syntax: pi-docs models.md.
+  # analysis.md §2; harness cookbook recipe recipes/pi/plugin-config.md (pi 1.7.0).
+  # The key "agent-message-bus" lives in <agent-dir>/settings.json and <cwd>/.pi/settings.json.
+  # pi merges them (project over user, objects key by key, arrays replaced, untrusted project left out);
+  # the extension reads pi.getSettings()["agent-message-bus"] in session_start.
+  # AGENT_BUS_URL / AGENT_BUS_TOKEN are the lowest fallback.
 
   Background:
     Given a bus at "https://bus.example.org" with space "demo"
     And member "worker-1" in space "demo" with a valid token
 
-  Rule: The agent directory's config file names the identity
+  Rule: The agent directory's settings.json names the identity
 
-    Scenario: A complete agent-directory file activates the extension
-      Given the agent directory holds agent-message-bus.json with serverUrl "https://bus.example.org", space "demo", name "worker-1" and the token of "worker-1"
+    Scenario: A complete key activates the extension
+      Given the agent directory's settings.json has "agent-message-bus" with serverUrl "https://bus.example.org", space "demo", name "worker-1" and the token of "worker-1"
       When a pi session starts
       Then the bus tools are active
       And the inbox stream is open as "worker-1"
 
-    Scenario: The agent directory is read at session start, not at load
+    Scenario: The settings are read in session_start, not in the factory
+      When pi loads the extension
+      Then the extension does not call pi.getSettings() while loading
+      And it reads the settings in every session_start
+
+    Scenario: An agent directory moved with --agent-dir
       Given pi was started with --agent-dir pointing at the directory of "worker-1"
       When a pi session starts
-      Then the extension reads agent-message-bus.json of that directory, not the one in ~/.pi/agent
+      Then the extension acts with the "agent-message-bus" key of that directory's settings.json, not the one in ~/.pi/agent
 
-    Scenario: A changed file takes effect on reload
-      Given an active session as "worker-1"
-      When the file's replyHints changes to false and the user runs /reload
-      Then the reloaded session's envelopes end after the body
+    Scenario: Other keys of settings.json are left alone
+      Given the agent directory's settings.json also holds pi's own keys and other extensions' keys
+      When a pi session starts
+      Then the extension reads only the "agent-message-bus" key
 
-    Scenario: No config anywhere leaves the extension silent
-      Given neither the agent directory nor the project holds agent-message-bus.json
+    Scenario: No key anywhere leaves the extension silent
+      Given neither settings.json has an "agent-message-bus" key
       And AGENT_BUS_URL and AGENT_BUS_TOKEN are not set
       When a pi session starts
       Then no bus tool is registered
       And no inbox stream is opened
-      And no notice is shown
+      And no warning is shown
 
-    Scenario Outline: An invalid configuration deactivates the extension with one notice
-      Given the merged configuration has <fault>
+    Scenario Outline: An invalid key deactivates the extension with a warning per problem
+      Given the effective "agent-message-bus" key has <fault>
       When a pi session starts
       Then no bus tool is active and no inbox stream is opened
-      And one notice names the key "<key>"
-      And the notice contains no value of the configuration
+      And a warning names "<path>"
+      And no warning contains a configured value
+      And the extension does not throw
 
       Examples:
-        | fault                   | key       |
-        | no space                | space     |
-        | the unknown key "spcae" | spcae     |
-        | exposure "everywhere"   | exposure  |
+        | fault                   | path                       |
+        | no space                | agent-message-bus.space    |
+        | the unknown key "spcae" | agent-message-bus.spcae    |
+        | exposure "everywhere"   | agent-message-bus.exposure |
+        | tools "bus_wait"        | agent-message-bus.tools    |
 
-    Scenario: Invalid JSON names the file
-      Given the agent directory's agent-message-bus.json is not valid JSON
+    Scenario: Warnings without a UI go to stderr
+      Given pi runs in print mode
+      And the effective "agent-message-bus" key has no space
       When a pi session starts
-      Then the extension stays inactive with one notice naming that file
+      Then the warning is written to stderr
 
-  Rule: A trusted project's config file overrides the agent directory key by key
+  Rule: pi layers the files; a trusted project overrides the user key by key
 
-    Scenario: A project key wins, the other keys stay
-      Given the agent directory's file says space "demo" and replyHints true
+    Scenario: A project value wins, the other values stay
+      Given the user settings say space "demo" and replyHints true under "agent-message-bus"
       And the project is trusted
-      And <cwd>/.pi/agent-message-bus.json says space "project-space"
+      And the project settings say space "project-space" under "agent-message-bus"
       When a pi session starts
       Then the extension works in space "project-space"
       And replyHints is true
 
     Scenario: A project array replaces the user's array
-      Given the agent directory's file says tools ["bus_send_direct", "bus_wait"]
+      Given the user settings say tools ["bus_send_direct", "bus_wait"] under "agent-message-bus"
       And the project is trusted
-      And the project file says tools ["bus_wait"]
+      And the project settings say tools ["bus_wait"] under "agent-message-bus"
       When a pi session starts
       Then the session has exactly the bus tool bus_wait
 
-    Scenario: An untrusted project's file is ignored
+    Scenario: An untrusted project is left out
       Given the project is not trusted
-      And <cwd>/.pi/agent-message-bus.json says serverUrl "https://elsewhere.example.org"
+      And the project settings say serverUrl "https://elsewhere.example.org" under "agent-message-bus"
       When a pi session starts
-      Then the extension connects to the serverUrl of the agent directory's file
+      Then the extension connects to the user settings' serverUrl
       And the token is never sent to "https://elsewhere.example.org"
 
-  Rule: The token is a config value in pi's syntax, with the environment as the last fallback
+  Rule: The token is a literal or an environment reference, with AGENT_BUS_* as the last fallback
 
-    Scenario: A literal token
-      Given the agent directory's file says token "amb_m_example"
+    Scenario: A literal token in the user settings
+      Given the user settings say token "amb_m_example" under "agent-message-bus"
       When a pi session starts
       Then the extension uses "amb_m_example" as the token
 
-    Scenario Outline: Environment interpolation as in models.json
+    Scenario Outline: Environment references as in models.json
       Given the environment variable WORKER_1_BUS_TOKEN is "amb_m_example"
-      And the agent directory's file says token "<value>"
+      And the user settings say token "<value>" under "agent-message-bus"
       When a pi session starts
       Then the extension uses "<token>" as the token
 
       Examples:
-        | value                   | token               |
-        | ${WORKER_1_BUS_TOKEN}   | amb_m_example       |
-        | $WORKER_1_BUS_TOKEN     | amb_m_example       |
+        | value                     | token             |
+        | ${WORKER_1_BUS_TOKEN}     | amb_m_example     |
+        | $WORKER_1_BUS_TOKEN       | amb_m_example     |
         | pre-${WORKER_1_BUS_TOKEN} | pre-amb_m_example |
-        | amb_$$x                 | amb_$x              |
+        | amb_$$x                   | amb_$x            |
 
-    Scenario: A command value as in models.json
-      Given the agent directory's file says token "!print-bus-token worker-1"
-      And the command prints "amb_m_example" and a newline
-      When a pi session starts twice in the same process
-      Then the extension uses "amb_m_example" as the token
-      And the command ran once
-
-    Scenario: A missing variable deactivates the extension
-      Given the agent directory's file says token "${MISSING_BUS_TOKEN}"
+    Scenario: An unset variable deactivates the extension
+      Given the user settings say token "${MISSING_BUS_TOKEN}" under "agent-message-bus"
       And MISSING_BUS_TOKEN is not set
       When a pi session starts
-      Then the extension stays inactive with a notice naming MISSING_BUS_TOKEN
+      Then the extension stays inactive with a warning naming MISSING_BUS_TOKEN
 
-    Scenario: A failing command deactivates the extension
-      Given the agent directory's file says token "!false"
+    Scenario: A command value is refused
+      Given the user settings say token "!print-bus-token" under "agent-message-bus"
       When a pi session starts
-      Then the extension stays inactive with a notice that the token command failed
-      And the notice contains neither the command's output nor a token
+      Then no command runs
+      And the extension stays inactive with a warning that "!command" values are not supported
 
     Scenario: The environment is the fallback when no file sets the token
-      Given the agent directory's file sets serverUrl, space and name but no token
+      Given the user settings set serverUrl, space and name but no token under "agent-message-bus"
       And AGENT_BUS_TOKEN was set when pi started
       When a pi session starts
       Then the extension uses the value of AGENT_BUS_TOKEN as the token
 
-    Scenario: A file's token beats the environment
-      Given the agent directory's file says token "amb_m_from_file"
+    Scenario: A configured token beats the environment
+      Given the user settings say token "amb_m_from_file" under "agent-message-bus"
       And AGENT_BUS_TOKEN was set to "amb_m_from_env" when pi started
       When a pi session starts
       Then the extension uses "amb_m_from_file" as the token
@@ -138,18 +140,49 @@ Feature: pi adapter configuration like any pi extension
 
     Scenario: The token never leaves memory
       Given an active session
-      Then the resolved token appears in no session entry, no context block, no notice, no log line and no pi.events payload
+      Then the resolved token appears in no session entry, no context block, no warning, no log line and no pi.events payload
+
+  Rule: The config command changes the key and reloads, also where /reload does not reach pi
+
+    Scenario: Show the settings
+      When the user runs /agent-message-bus
+      Then it shows the effective settings and the connection state
+      And the token only as "<set>" or "<unset>"
+
+    Scenario: Set a value in the user settings
+      Given the user settings.json holds other keys besides "agent-message-bus"
+      When the user runs /agent-message-bus set replyHints false
+      Then only "agent-message-bus".replyHints changes in the user settings.json
+      And every other key of the file is kept
+      And pi reloads and the next session_start reads replyHints false
+
+    Scenario: An invalid value is not written
+      When the user runs /agent-message-bus set exposure everywhere
+      Then the command reports "agent-message-bus.exposure"
+      And settings.json is unchanged
+      And pi does not reload
+
+    Scenario: A project write needs trust
+      Given the project is not trusted
+      When the user runs /agent-message-bus set space other --project
+      Then the command refuses to write the project settings
+
+    Scenario: Reload in RPC mode
+      Given pi runs in RPC mode under Orca
+      And the user edited the "agent-message-bus" key by hand
+      When the user runs /agent-message-bus reload
+      Then pi reloads and the next session_start reads the edited key
 
   Rule: The bus must confirm the configured identity before anything is active
 
     Scenario: A token of another agent is refused
-      Given the configuration says name "worker-1"
+      Given the settings say name "worker-1"
       And the token belongs to member "worker-2"
       When a pi session starts
       Then the extension stays inactive with a notice naming "worker-1" and "worker-2"
 
     Scenario: A space the identity is not in is refused
-      Given the configuration says space "other"
+      Given the settings say space "other"
       When a pi session starts
       Then the extension stays inactive with a notice naming the space "other"
 
