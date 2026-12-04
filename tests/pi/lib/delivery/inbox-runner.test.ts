@@ -36,4 +36,25 @@ describe("the inbox runner", () => {
 		runner.stop();
 		expect(stopped).toBe(1);
 	});
+
+	test("a rejected token stops the loop and is reported once", async () => {
+		let rejected = 0;
+		const warnings: string[] = [];
+		const { promise, resolve } = Promise.withResolvers<void>();
+		const runner = createInboxRunner({
+			client: createClient(fakeBus().fetchFn),
+			getActive: () => ({ url: URL_, token: "t" }),
+			warn: message => void warnings.push(message),
+			sleep: noSleep,
+			onRejected: () => {
+				rejected++;
+				resolve();
+			},
+		});
+		runner.start(sink);
+		await promise;
+		expect(rejected).toBe(1);
+		expect(warnings).toEqual(["invalid token"]);
+		runner.stop();
+	});
 });

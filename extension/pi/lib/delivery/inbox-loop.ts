@@ -32,7 +32,8 @@ export interface InboxLoopOptions {
 const INITIAL_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30_000;
 
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+/** Waits `ms`, or less when `signal` aborts. */
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 	const { promise, resolve } = Promise.withResolvers<void>();
 	const timer = setTimeout(done, ms);
 	function done() {
@@ -44,7 +45,8 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 	return promise;
 }
 
-function isFatal(error: unknown): boolean {
+/** Whether the server rejected the token (401/403): the loop stops for good. */
+export function isRejected(error: unknown): boolean {
 	return error instanceof BusError && (error.code === "unauthenticated" || error.code === "forbidden");
 }
 
@@ -85,7 +87,7 @@ async function report(error: unknown, options: InboxLoopOptions, state: LoopStat
 		return false;
 	}
 	options.onError(error instanceof Error ? error : new Error(String(error)));
-	return isFatal(error);
+	return isRejected(error);
 }
 
 /** Streams the inbox until `signal` aborts or the token is rejected (401/403); other failures, conflicts included, retry with backoff. */

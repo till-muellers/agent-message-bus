@@ -7,7 +7,7 @@ import type { ActiveCredentials } from "../bus/credentials.ts";
 import { conflictWarning } from "./conflict.ts";
 import { errorMessage } from "../bus/errors.ts";
 import type { ConnectionState } from "./bus-events.ts";
-import { type EntrySink, type InboxLoopOptions, runInboxLoop } from "./inbox-loop.ts";
+import { type EntrySink, type InboxLoopOptions, isRejected, runInboxLoop } from "./inbox-loop.ts";
 
 /** What one start streams into: the entries, and the end of the start's stream. */
 export interface StartSink extends EntrySink {
@@ -24,6 +24,8 @@ export interface InboxRunnerOptions {
 	prepare?: InboxLoopOptions["prepare"];
 	/** The stream opened, another session holds it, or the loop waits to retry. */
 	onState?: (state: Exclude<ConnectionState, "logged-out">) => void;
+	/** The server rejected the token (401/403): the loop has stopped for good. */
+	onRejected?: () => void;
 }
 
 export interface InboxRunner {
@@ -34,7 +36,7 @@ export interface InboxRunner {
 	isOpen(): boolean;
 }
 
-export function createInboxRunner({ client, getActive, warn, sleep, prepare, onState }: InboxRunnerOptions): InboxRunner {
+export function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onRejected }: InboxRunnerOptions): InboxRunner {
 	let loop: AbortController | undefined;
 	let streamed: StartSink | undefined;
 	let open = false;
@@ -48,7 +50,10 @@ export function createInboxRunner({ client, getActive, warn, sleep, prepare, onS
 			const current = new AbortController();
 			loop = current;
 			streamed = sink;
-			const onError = (error: Error) => warn(error.message);
+			const onError = (error: Error) => {
+				warn(error.message);
+				if (isRejected(error)) onRejected?.();
+			};
 			// A stopped loop may still report its stream's end after the next loop opened its own.
 			const onStream = (isOpen: boolean) => {
 				if (loop !== current) return;

@@ -5,6 +5,8 @@
  * one space that overlap share one read. An entry whose sender is still missing is marked `senderNotJoined`, and its
  * reply hint offers no direct message.
  */
+import { BusError, type BusClient } from "../bus/client.ts";
+import type { ActiveCredentials } from "../bus/credentials.ts";
 import type { Entry } from "../bus/entry.ts";
 import { labelOf } from "../render/entry-label.ts";
 
@@ -57,5 +59,19 @@ export function createSenderReach(deps: SenderReachDeps): SenderReach {
 			known = new Map();
 			reading = new Map();
 		},
+	};
+}
+
+/** A participant lookup holds up the delivery of the stream's next entries, so it gives up after this long. */
+const PARTICIPANTS_TIMEOUT_MS = 5000;
+
+/** The names of a space's participants, read with the active credentials; `notActive` is the error without them. */
+export function participantsReader(client: BusClient, getActive: () => ActiveCredentials | undefined, notActive: () => Error): SenderReachDeps["participants"] {
+	return async space => {
+		const current = getActive();
+		if (!current) throw notActive();
+		const list: unknown = await client.callTool(current.url, current.token, "bus_list_participants", { space }, { timeoutMs: PARTICIPANTS_TIMEOUT_MS });
+		if (!Array.isArray(list)) throw new BusError("invalid_response", "bus_list_participants: unexpected result");
+		return list.flatMap((item: { name?: unknown } | null) => (typeof item?.name === "string" ? [item.name] : []));
 	};
 }
