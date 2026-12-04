@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { RemoteTool } from "../../extension/lib/bus/client.ts";
-import type { Entry } from "../../extension/lib/bus/entry.ts";
-import type { WaitFilter } from "../../extension/lib/delivery/waiters.ts";
+import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
+import type { Entry } from "../../extension/pi/lib/bus/entry.ts";
+import type { WaitFilter } from "../../extension/pi/lib/delivery/waiters.ts";
 import { type WaitToolDeps, waitToolDefinition } from "../../extension/lib/tools/wait-tool.ts";
-import { envelope } from "../../extension/lib/render/envelope.ts";
+import { envelope } from "../../extension/pi/lib/render/envelope.ts";
 import { entry, type FakeNode, toJson, z } from "../fakes.ts";
 
 const serverWait: RemoteTool = {

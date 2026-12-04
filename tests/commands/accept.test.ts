@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { type AcceptDeps, acceptInvite } from "../../extension/lib/commands/accept.ts";
-import { createClient } from "../../extension/lib/bus/client.ts";
+import { createClient } from "../../extension/pi/lib/bus/client.ts";
 import { createSessionCredentials } from "../../extension/lib/session/session-credentials.ts";
-import type { ActiveCredentials } from "../../extension/lib/bus/credentials.ts";
+import type { ActiveCredentials } from "../../extension/pi/lib/bus/credentials.ts";
 import { CODE, fakeBus, URL_ } from "../fakes.ts";
 
 /** A gate that refuses the server the way a too old one does. */

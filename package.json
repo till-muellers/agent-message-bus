@@ -25,6 +25,9 @@
 			"./extension/index.ts"
 		]
 	},
+	"workspaces": [
+		"extension/pi"
+	],
 	"files": [
 		"extension",
 		"README.md",

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { RemoteTool } from "../../extension/lib/bus/client.ts";
-import { createWaiters } from "../../extension/lib/delivery/waiters.ts";
+import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
+import { createWaiters } from "../../extension/pi/lib/delivery/waiters.ts";
 import { waitToolDefinition } from "../../extension/lib/tools/wait-tool.ts";
 import { entry, z } from "../fakes.ts";
 

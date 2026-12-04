@@ -5,7 +5,8 @@
  */
 import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { type JsonSchema, toZod } from "../bus/schema.ts";
+import type { JsonSchema } from "../../pi/lib/bus/json-schema.ts";
+import { toZod } from "../bus/schema.ts";
 import { argText, fixedSender, outgoingCard } from "../render/outgoing-card.ts";
 import type { SpawnRequest, SpawnResult } from "./spawn.ts";
 import { presentationOf } from "../tools/tool-policy.ts";

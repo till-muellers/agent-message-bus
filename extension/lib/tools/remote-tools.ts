@@ -1,11 +1,11 @@
 /** Mirrors the bus server's tool registry into the omp session. */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { BusClient, RemoteTool } from "../bus/client.ts";
-import type { ActiveCredentials } from "../bus/credentials.ts";
-import { errorMessage, NOT_LOGGED_IN } from "../bus/errors.ts";
+import type { BusClient, RemoteTool } from "../../pi/lib/bus/client.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
+import { errorMessage, NOT_LOGGED_IN } from "../../pi/lib/bus/errors.ts";
 import { toZod } from "../bus/schema.ts";
 import { fixedSender, outgoingCard, sentMessage } from "../render/outgoing-card.ts";
-import { receiptText } from "../render/send-receipt.ts";
+import { receiptText } from "../../pi/lib/render/send-receipt.ts";
 import { threadView } from "../render/thread-view.ts";
 import { toolResult } from "./tool-result.ts";
 import { attribute } from "./attribution.ts";

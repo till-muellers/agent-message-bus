@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { RemoteTool } from "../../extension/lib/bus/client.ts";
+import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
 import { SPAWN_TOOL } from "../../extension/lib/spawn/spawn-tool.ts";
 import { policyOf, presentationOf, selectTools, subagentTools, TOOL_POLICY, type ToolPolicy } from "../../extension/lib/tools/tool-policy.ts";
 

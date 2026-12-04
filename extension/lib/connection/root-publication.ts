@@ -2,7 +2,7 @@
  * A main session's entry in the root-identity registry (`session/root-identities.ts`, client.md §2.3): the
  * connection publishes the credentials it acts with under the session's current root key, one key at a time.
  */
-import type { ActiveCredentials } from "../bus/credentials.ts";
+import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
 import type { RootIdentities } from "../session/root-identities.ts";
 
 export interface RootPublication {

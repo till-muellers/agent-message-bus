@@ -10,11 +10,12 @@
  * model ends the wait with [] and reaches the model itself.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { BusError, type RemoteTool } from "../bus/client.ts";
-import type { Entry } from "../bus/entry.ts";
-import { type JsonSchema, toZod } from "../bus/schema.ts";
-import type { WaitFilter } from "../delivery/waiters.ts";
-import { envelope } from "../render/envelope.ts";
+import { BusError, type RemoteTool } from "../../pi/lib/bus/client.ts";
+import type { Entry } from "../../pi/lib/bus/entry.ts";
+import type { JsonSchema } from "../../pi/lib/bus/json-schema.ts";
+import { toZod } from "../bus/schema.ts";
+import type { WaitFilter } from "../../pi/lib/delivery/waiters.ts";
+import { envelope } from "../../pi/lib/render/envelope.ts";
 import { presentationOf } from "./tool-policy.ts";
 import { type ToolResult, toolResult } from "./tool-result.ts";
 

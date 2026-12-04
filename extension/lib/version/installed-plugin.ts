@@ -2,7 +2,7 @@
  * The version of the omp plugin this machine has installed: `omp plugin list --json` reports the
  * installed copies with their versions (`docs/design/arch/client.md` §8.2).
  */
-import type { Runner } from "../process/runner.ts";
+import type { Runner } from "../../pi/lib/process/runner.ts";
 import { isOlderVersion, PLUGIN_NAME } from "./plugin-version.ts";
 
 /** One installed plugin of the `npm` list of `omp plugin list --json`. */

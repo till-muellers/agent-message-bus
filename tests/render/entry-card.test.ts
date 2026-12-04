@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { Entry, EntryType } from "../../extension/lib/bus/entry.ts";
+import type { Entry, EntryType } from "../../extension/pi/lib/bus/entry.ts";
 import { type CardTheme, entryCard } from "../../extension/lib/render/entry-card.ts";
-import { busMessage } from "../../extension/lib/render/details.ts";
+import { busMessage } from "../../extension/pi/lib/render/details.ts";
 import { entry, fakeComponents, type FakeComponent } from "../fakes.ts";
 
 /** Colors become tags, bold becomes stars, so the tests read the styling. */

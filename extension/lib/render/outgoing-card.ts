@@ -6,11 +6,9 @@
  * the arguments are complete, the sender is fixed for them, so a redraw after `/bus promote` or `/bus logout` still
  * names the agent that sent the message.
  */
+import type { SendKind } from "../../pi/lib/render/send-receipt.ts";
 import type { CardComponents, CardTheme } from "./entry-card.ts";
 import { bodyLines, printable } from "./quote.ts";
-
-/** What a send tool sends (`tools/tool-policy.ts` names the tools): a direct message or a topic message. */
-export type SendKind = "direct" | "topic";
 
 export interface OutgoingMessage {
 	/** The session's bus agent; undefined while unknown. */

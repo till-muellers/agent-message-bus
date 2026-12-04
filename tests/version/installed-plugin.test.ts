@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Runner } from "../../extension/lib/process/runner.ts";
+import type { Runner } from "../../extension/pi/lib/process/runner.ts";
 import { installedPluginVersion, installedSkewWarning } from "../../extension/lib/version/installed-plugin.ts";
 
 /** The output of `omp plugin list --json` on omp 18.12.6 with this plugin installed. */

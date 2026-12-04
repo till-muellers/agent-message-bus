@@ -5,9 +5,9 @@
  * details, so a resumed session shows the same card.
  */
 import type { ExtensionAPI, MessageRenderer, Theme } from "@oh-my-pi/pi-coding-agent";
-import type { Entry } from "../bus/entry.ts";
-import { BUS_MESSAGE_TYPE, type BusMessageDetails } from "./details.ts";
-import { labelOf } from "./entry-label.ts";
+import type { Entry } from "../../pi/lib/bus/entry.ts";
+import { BUS_MESSAGE_TYPE, type BusMessageDetails } from "../../pi/lib/render/details.ts";
+import { labelOf } from "../../pi/lib/render/entry-label.ts";
 import { bodyLines, printable } from "./quote.ts";
 
 /** The TUI components a card is built from (`pi.pi`). */

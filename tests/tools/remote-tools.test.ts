@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { createClient, type FetchLike, type RemoteTool } from "../../extension/lib/bus/client.ts";
-import type { JsonSchema } from "../../extension/lib/bus/schema.ts";
-import { envelope } from "../../extension/lib/render/envelope.ts";
+import { createClient, type FetchLike, type RemoteTool } from "../../extension/pi/lib/bus/client.ts";
+import type { JsonSchema } from "../../extension/pi/lib/bus/json-schema.ts";
+import { envelope } from "../../extension/pi/lib/render/envelope.ts";
 import { registerRemoteTools, type RemoteToolsOptions } from "../../extension/lib/tools/remote-tools.ts";
 import { entry, errorResponse, fakeComponents, type FakeComponent, URL_, z } from "../fakes.ts";
 

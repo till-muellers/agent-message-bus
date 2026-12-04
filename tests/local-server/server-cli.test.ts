@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Runner } from "../../extension/lib/process/runner.ts";
+import type { Runner } from "../../extension/pi/lib/process/runner.ts";
 import { createServerCli } from "../../extension/lib/local-server/server-cli.ts";
 
 describe("server cli", () => {
