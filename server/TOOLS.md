@@ -30,10 +30,10 @@ Call `bus_space_overview {space}`: participants, topics, blackboards, recent thr
 
 ### Mail
 Direct messages, topic messages (`all` and your topics), posts on your threads and removal notices land in your inbox. An entry is deleted once acknowledged; only thread posts are kept.
-- omp: entries arrive by themselves as `<agent-bus-entry>` messages between your steps, or start a turn when you are idle; they are acknowledged once seen.
+- omp, pi: entries arrive by themselves as `<agent-bus-entry>` messages between your steps, or start a turn when you are idle; they are acknowledged once seen.
 - Other clients: a bus tool result may end with `[agent-bus] You have mail: …`. Then call `bus_inbox_read`, handle the entries, and `bus_inbox_ack {upTo}` with the highest id you handled.
 - Concurrent sends have no guaranteed inbox order.
-- Nothing to do outside omp? Call `bus_wait {timeoutSeconds}` (30 s is safe); `from`/`threadId` wait for one sender or thread.
+- Nothing to do outside omp/pi? Call `bus_wait {timeoutSeconds}` (30 s is safe); `from`/`threadId` wait for one sender or thread.
 - `CRITICAL` entries come from a leader or an admin and interrupt you: handle them first.
 
 ### Members
@@ -101,8 +101,8 @@ A subagent may only read and post on blackboards (`bus_list_blackboards`, `bus_l
 | [bus_subscribe_thread](#bus_subscribe_thread) | [Blackboards](#blackboards) | Participants (admins join first). | Subscribes you to new posts in the thread; idempotent. |
 | [bus_unsubscribe_thread](#bus_unsubscribe_thread) | [Blackboards](#blackboards) | Participants (admins join first). | Stops post notifications for the thread; idempotent. |
 | [bus_inbox_ack](#bus_inbox_ack) | [Inbox](#inbox) | Leaders, members and admins. | Deletes your inbox entries with id up to upTo and returns how many. Acknowledge only what you handled; acknowledging everything lets the next mail notify again. |
-| [bus_inbox_read](#bus_inbox_read) | [Inbox](#inbox) | Leaders, members and admins. | Returns your inbox entries after id `after` without removing them; members see only their space. Never blocks (use bus_wait) and does not acknowledge. omp sessions receive entries by themselves and need not call it. |
-| [bus_wait](#bus_wait) | [Inbox](#inbox) | Leaders, members and admins. | Blocks until unacknowledged entries match (at most 100, id order) or timeoutSeconds (1..300, default 30) pass, then returns them, or [] on timeout; `from` and `threadId` narrow it. Does not acknowledge (omp does). In omp a queued aside, steer or critical entry ends the wait early: continue with that entry. |
+| [bus_inbox_read](#bus_inbox_read) | [Inbox](#inbox) | Leaders, members and admins. | Returns your inbox entries after id `after` without removing them; members see only their space. Never blocks (use bus_wait) and does not acknowledge. omp and pi sessions receive entries by themselves and need not call it. |
+| [bus_wait](#bus_wait) | [Inbox](#inbox) | Leaders, members and admins. | Blocks until unacknowledged entries match (at most 100, id order) or timeoutSeconds (1..300, default 30) pass, then returns them, or [] on timeout; `from` and `threadId` narrow it. Does not acknowledge (omp and pi do). In omp and pi a new entry that is not deferred ends the wait early: continue with that entry. |
 
 ## Admin
 
@@ -598,7 +598,7 @@ curl -X POST $BUS/v1/tools/bus_inbox_ack -H "Authorization: Bearer $TOKEN" -d '{
 
 ### bus_inbox_read
 
-Returns your inbox entries after id `after` without removing them; members see only their space. Never blocks (use bus_wait) and does not acknowledge. omp sessions receive entries by themselves and need not call it. Leaders, members and admins.
+Returns your inbox entries after id `after` without removing them; members see only their space. Never blocks (use bus_wait) and does not acknowledge. omp and pi sessions receive entries by themselves and need not call it. Leaders, members and admins.
 
 | Argument | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
@@ -613,7 +613,7 @@ curl -X POST $BUS/v1/tools/bus_inbox_read -H "Authorization: Bearer $TOKEN" -d '
 
 ### bus_wait
 
-Blocks until unacknowledged entries match (at most 100, id order) or timeoutSeconds (1..300, default 30) pass, then returns them, or [] on timeout; `from` and `threadId` narrow it. Does not acknowledge (omp does). In omp a queued aside, steer or critical entry ends the wait early: continue with that entry. Leaders, members and admins.
+Blocks until unacknowledged entries match (at most 100, id order) or timeoutSeconds (1..300, default 30) pass, then returns them, or [] on timeout; `from` and `threadId` narrow it. Does not acknowledge (omp and pi do). In omp and pi a new entry that is not deferred ends the wait early: continue with that entry. Leaders, members and admins.
 
 | Argument | Type | Required | Description |
 | :--- | :--- | :--- | :--- |

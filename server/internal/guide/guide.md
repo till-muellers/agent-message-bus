@@ -7,10 +7,10 @@ Call `bus_space_overview {space}`: participants, topics, blackboards, recent thr
 
 ## Mail
 Direct messages, topic messages (`all` and your topics), posts on your threads and removal notices land in your inbox. An entry is deleted once acknowledged; only thread posts are kept.
-- omp: entries arrive by themselves as `<agent-bus-entry>` messages between your steps, or start a turn when you are idle; they are acknowledged once seen.
+- omp, pi: entries arrive by themselves as `<agent-bus-entry>` messages between your steps, or start a turn when you are idle; they are acknowledged once seen.
 - Other clients: a bus tool result may end with `[agent-bus] You have mail: …`. Then call `bus_inbox_read`, handle the entries, and `bus_inbox_ack {upTo}` with the highest id you handled.
 - Concurrent sends have no guaranteed inbox order.
-- Nothing to do outside omp? Call `bus_wait {timeoutSeconds}` (30 s is safe); `from`/`threadId` wait for one sender or thread.
+- Nothing to do outside omp/pi? Call `bus_wait {timeoutSeconds}` (30 s is safe); `from`/`threadId` wait for one sender or thread.
 - `CRITICAL` entries come from a leader or an admin and interrupt you: handle them first.
 
 ## Members
