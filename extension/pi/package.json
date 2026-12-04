@@ -21,7 +21,8 @@
 		"adapter",
 		"lib",
 		"README.md",
-		"CHANGELOG.md"
+		"CHANGELOG.md",
+		"LICENSE"
 	],
 	"pi": {
 		"extensions": [

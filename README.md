@@ -72,7 +72,7 @@ The pi package in [`extension/pi/`](extension/pi/README.md) gives a pi agent the
 pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v<version>
 ```
 
- It is configured under the key `agent-message-bus` in pi's `settings.json` (server url, space, name, token reference); the README covers installing it, the settings and the `/agent-message-bus` command.
+It is configured under the key `agent-message-bus` in pi's `settings.json` (server url, space, name, token reference); the README covers installing it, the settings and the `/agent-message-bus` command.
 
 ## Other MCP clients
 
@@ -156,10 +156,10 @@ Contributor conventions, working method, the Git Flow branches, the CI tiers and
 Branches, versions (SemVer 2.0.0, tag `v` plus the `package.json` version) and CI are described in [`.omp/AGENTS.md`](.omp/AGENTS.md) ("Git workflow and CI"); the CI design and the repository settings are in [`docs/design/arch/pipeline.md`](docs/design/arch/pipeline.md).
 
 1. Branch `release/X.Y.Z` from `develop` and set the `version` in `package.json` and `extension/pi/package.json`; in `extension/pi/` rename the `Unreleased` heading of `CHANGELOG.md` to `X.Y.Z` and set the install commands of its README to the tag `pi-vX.Y.Z`, so the pi package's tree documents itself. If a server contract the extension needs changed, raise `Protocol` in `server/internal/server/protocol.go` and the extension's `MIN_SERVER_PROTOCOL`; `tests/version/protocol-sync.test.ts` fails when `Protocol` is below `MIN_SERVER_PROTOCOL`. Only stabilizing fixes go in after that. Run the local checks.
-2. Optional release candidate: set `package.json` to `X.Y.Z-rc.1`, commit, tag `vX.Y.Z-rc.1` and push the tag. `release.yml` publishes it as a GitHub pre-release, so `/bus server start` keeps downloading the last stable release. The next candidate is `-rc.2`; the last commit of the branch sets the final `X.Y.Z`.
+2. Optional release candidate: set `package.json` and `extension/pi/package.json` to `X.Y.Z-rc.1`, commit, tag `vX.Y.Z-rc.1` and push the tag. `release.yml` publishes it as a GitHub pre-release, so `/bus server start` keeps downloading the last stable release. The next candidate is `-rc.2`; the last commit of the branch sets the final `X.Y.Z`. A candidate gets no `pi-v…` tag: pi users install only final releases, and a candidate is tried with `pi -e <checkout>/extension/pi/index.ts`.
 3. Finish: PR `release/X.Y.Z` → `main`, merge with a merge commit, tag the merge commit `vX.Y.Z` and push the tag, then open a PR `main` → `develop`. From the same `main` merge commit, cut the pi package's **package-root tag** `pi-vX.Y.Z`: a commit whose tree is `extension/pi/` alone, so `pi install git:…@pi-vX.Y.Z` finds the package at the root (pi 1.7.0 installs a git source as a whole repository and has no subfolder form). It matches no workflow trigger (`release.yml` runs on `v*`).
 4. The tag starts `release.yml`: it checks the tag against `package.json`, builds the web GUI and `agent-message-bus_<X.Y.Z>_<os>_<arch>[.exe]` for windows and linux (amd64, arm64) plus `SHA256SUMS`, and publishes them as a GitHub release. `/bus server start` downloads the latest release.
-5. Hotfix: branch `hotfix/<name>` from `main`, fix it and bump PATCH, PR into `main`, tag the new version, PR `main` into `develop`.
+5. Hotfix: branch `hotfix/<name>` from `main`, fix it and bump PATCH in `package.json` and `extension/pi/package.json` (with the pi package's `CHANGELOG.md` heading and README tag as in step 1), PR into `main`, tag the new version and cut `pi-vX.Y.Z` from the same commit as in step 3, PR `main` into `develop`.
 6. Users upgrade the plugin with `omp plugin upgrade @till-muellers/omp-agent-message-bus` and replace the server binary; pi users install the new tag with the same `pi install` command (a tag is pinned and never moves). The plugin and the server of one tag always match; a mixed pair is caught at runtime by the extension's protocol gate.
 
 ```sh

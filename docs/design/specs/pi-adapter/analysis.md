@@ -197,7 +197,7 @@ pi has no `interruptible` tool flag, so the omp mechanism (the host aborts the t
 
 1. With the session's stream open: held entries matching the filter return at once; else the call waits in the ledger for the next matching entry (core `delivery/waiters.ts`).
 2. When the ledger hands any other entry to the session during the wait (class `queue` or `interrupt`), the wait ends with `[]`; the entry is steered and lands right after the tool result (pi delivers a steer after the current tool calls, `pi-docs:extensions.md` `pi.sendMessage`). `deferred` entries do not end it.
-3. Without an open stream (another session holds it, §4.4): the call is forwarded to the server's `bus_wait`, and what it returns is claimed in the ledger, exactly as the omp tool does.
+3. Without an open stream (another session holds it, §4.4): the call is forwarded to the server's `bus_wait`, and what it returns is claimed in the ledger, exactly as the omp tool does. The adapter forwards in slices of at most 20 s until the call's deadline, so no request idles longer than Node's fetch and proxies on the way allow.
 
 ## 4. Automatic behaviour
 

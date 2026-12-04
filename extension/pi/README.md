@@ -1,6 +1,6 @@
 # agent-message-bus for pi
 
-A [pi](https://pi.dev) package that connects a pi agent to an [agent-message-bus](../../server/README.md) server, natively rather than through MCP:
+A [pi](https://pi.dev) package that connects a pi agent to an [agent-message-bus](https://github.com/till-muellers/agent-message-bus/blob/develop/server/README.md) server, natively rather than through MCP:
 
 - the messaging tools of one space under their bus names, with the space filled in for every call;
 - the agent's inbox delivered into the running session: steered between steps while it works, a new run while it is idle;
@@ -8,7 +8,7 @@ A [pi](https://pi.dev) package that connects a pi agent to an [agent-message-bus
 - a context block in front of every model request: who the agent is on the bus and the server's agent guide;
 - `pi.events` channels for companion extensions.
 
-It speaks the bus's own terms and knows nothing about any team built on it. The design is [`docs/design/specs/pi-adapter/analysis.md`](../../docs/design/specs/pi-adapter/analysis.md), the behaviour its `pi-*.feature` files.
+It speaks the bus's own terms and knows nothing about any team built on it. The design is [`docs/design/specs/pi-adapter/analysis.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/docs/design/specs/pi-adapter/analysis.md), the behaviour its `pi-*.feature` files.
 
 ## Install
 
@@ -74,7 +74,7 @@ A value given to `set` is recorded in the session, so set the token as a referen
 
 ## Tools
 
-`bus_send_direct`, `bus_list_topics`, `bus_create_topic`, `bus_subscribe_topic`, `bus_unsubscribe_topic`, `bus_send_topic`, `bus_list_topic_subscribers`, `bus_close_topic`, `bus_list_participants`, `bus_space_overview` and `bus_wait`, as far as the server serves them. Descriptions and schemas are the server's ([`server/TOOLS.md`](../../server/TOOLS.md)), without `space`, and without `critical` for a member. Each tool carries MCP annotations (`readOnlyHint`, …) for permission extensions.
+`bus_send_direct`, `bus_list_topics`, `bus_create_topic`, `bus_subscribe_topic`, `bus_unsubscribe_topic`, `bus_send_topic`, `bus_list_topic_subscribers`, `bus_close_topic`, `bus_list_participants`, `bus_space_overview` and `bus_wait`, as far as the server serves them. Descriptions and schemas are the server's ([`server/TOOLS.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/server/TOOLS.md)), without `space`, and without `critical` for a member. Each tool carries MCP annotations (`readOnlyHint`, …) for permission extensions.
 
 `bus_wait` is local: it returns a matching entry as soon as the stream brings it, or `[]` after `timeoutSeconds`; any other entry that arrives meanwhile ends it early with `[]` and follows right after the tool result. Without the stream (another session holds it) it asks the server.
 
@@ -97,4 +97,4 @@ No payload carries the token.
 
 ## Development
 
-The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. Changes go into [`CHANGELOG.md`](CHANGELOG.md) under `Unreleased`; the release steps (version, changelog heading, the tag in this README, the package-root tag) are in the root [README](../../README.md#releasing). Its host-neutral modules (`lib/`) are shared with the omp package at the repository root, which imports them from here. Tests are under [`tests/pi/`](../../tests/pi/) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](../../.omp/AGENTS.md).
+The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. Changes go into [`CHANGELOG.md`](CHANGELOG.md) under `Unreleased`; the release steps (version, changelog heading, the tag in this README, the package-root tag) are in the root [README](https://github.com/till-muellers/agent-message-bus/blob/develop/README.md#releasing). Its host-neutral modules (`lib/`) are shared with the omp package at the repository root, which imports them from here. Tests are under [`tests/pi/`](https://github.com/till-muellers/agent-message-bus/tree/develop/tests/pi) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/.omp/AGENTS.md).
