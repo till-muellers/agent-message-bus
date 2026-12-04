@@ -1,6 +1,6 @@
 # pi adapter: the bus as a native pi extension
 
-Bead `agent-message-bus-apn`. Status: C1, C2 and PI1–PI5 built (branch `feature/pi-package`); distribution from git open (§2.4); trial T1 recorded (§8.1).
+Bead `agent-message-bus-apn`. Status: C1, C2, PI1–PI5 and R1 built (branch `feature/pi-package`); distribution by package-root tag (§2.4); trial T1 recorded (§8.1).
 
 Ask: a pi extension that makes the bus usable in pi the way the omp extension makes it usable in omp: natively, not through MCP, so that inbox entries reach a running session by themselves and wake an idle one. It is **generic**: it speaks the bus's own terms (spaces, participants, direct messages, topics, presence, inbox) and knows nothing about any team built on top of it. A team that wants its own words (rooms, a building, phone calls) writes a separate extension on top of this one; §6 draws the line.
 
@@ -129,20 +129,29 @@ The pi package is `@till-muellers/agent-message-bus-pi` in `extension/pi/` (§7.
 
 The package has no runtime dependencies; pi supplies its SDK and `typebox`, which are `"*"` peer dependencies and never in `dependencies` (`pi-docs:packages.md`). At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent` and its schema from `typebox`. Both are also `devDependencies` for types and tests (approved by Till, 2026-12-04); the tests build settings with pi's exported `SettingsManager.create(cwd, agentDir, { projectTrusted })`, so they get pi's own merge and trust rules, as the cookbook recipe does. The package is a bun workspace of the repository root (hoisted linker), so one `bun install` at the root serves both packages and `tests/pi/`. While developing, an agent loads a checkout by path (`pi -e <checkout>/extension/pi/index.ts`, or `pi install <checkout>/extension/pi`); pi neither copies nor installs a local path.
 
-**Distribution: from git, how is open.** Till's rule (2026-12-04, harness cookbook `SKILL.md` "Rules that hold in every recipe") replaces the GitHub Packages registry this section named before: consumers install from a machine-independent git source with pi's own command (`pi install git:github.com/<owner>/<repo>@<ref>`), never from a registry and never from a local path except while developing. The package lives in a subfolder, and pi 1.7.0 has no git form for one:
+**Distribution: from git, by package-root tag.** Till's rule (2026-12-04, harness cookbook `SKILL.md` "Rules that hold in every recipe") replaces the GitHub Packages registry this section named before: consumers install from a machine-independent git source with pi's own command (`pi install git:github.com/<owner>/<repo>@<ref>`), never from a registry and never from a local path except while developing. The package lives in a subfolder, and pi 1.7.0 has no git form for one:
 
 - `pi install git:…@<ref>` clones the whole repository into `<agent-dir>/git/<host>/<path>` and runs `npm install` there (`pi-dist:core/package-manager.js` `installGit`); `parseGitUrl` (`pi-dist:utils/git.js`) knows `@<ref>` and nothing for a path inside the repository.
 - The installed package's resources come from the root `package.json`'s `pi` key, else from the conventional folders `extensions/`, `skills/`, `prompts/`, `themes/` at the root (`collectPackageResources`). The root is the omp package (`omp` key, `extension/` folder), so pi finds nothing to load.
 - The object form of a `packages` entry (`{source, extensions: [...]}`) only narrows what the package declares (`applyPackageFilter` over `collectManifestFiles`); it cannot point at `extension/pi/index.ts`.
 - A `pi` key in the root `package.json`, or a root `extensions/` folder that re-exports the package, would make the root a mixed omp and pi package, which the cookbook rules out.
 
-None of the forms pi 1.7.0 offers fits the rules, so the README documents the development path only and the choice is Till's (§8):
+None of the forms pi 1.7.0 offers fits the rules as they are. The options were:
 
 | Option | How a consumer installs | Cost |
 |---|---|---|
 | A. Release tags of the package's own tree | `pi install git:github.com/till-muellers/agent-message-bus@pi-v<version>`: the release workflow runs `git subtree split --prefix extension/pi` and tags the resulting commit, whose root is the pi package | one release step and a second tag namespace in this repository; the split tree must hold everything the package imports (it does: §7.2 layout rule) |
 | B. A repository of its own | `pi install git:github.com/till-muellers/agent-message-bus-pi@v<version>`, mirrored from `extension/pi/` by CI or moved there | a second repository and a sync, or a cross-repository move of the host-neutral modules the omp package imports |
 | C. The pi package becomes the repository root | `pi install git:github.com/till-muellers/agent-message-bus@v<version>` | only after X1 retires the omp package (§8); until then the root is the omp package |
+
+**Chosen: A** (2026-12-04, few repositories, as `till-muellers/harness-customizations` releases its pi package `pi-orca-tools`, tag `pi-orca-tools-v0.1.0`). Every release gets, besides `v<version>`, the tag `pi-v<version>` on a commit whose tree is `extension/pi/` of the `main` merge commit tagged `v<version>` (`git commit-tree "$(git rev-parse v<version>:extension/pi)"`); on the release branch beforehand the package's version, its `CHANGELOG.md` heading and the tag in its README are set, so the tagged tree documents itself. Steps: root `README.md` "Releasing". The tag matches no workflow (`release.yml` runs on `v*`). A consumer installs:
+
+```sh
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v<version>
+```
+
+pi then checks the tag out and runs its dependency install in the clone (`npm install --omit=dev --legacy-peer-deps` with npm), which fetches nothing: the package has no `dependencies`, its peers are pi's and dev dependencies are left out. Checked on 2026-12-04 with a tree built locally from this branch, served over `git://` from a local `git daemon`, installed into a throwaway `--agent-dir` (§7.4 "Live smoke"). pi identifies a git package by its repository without the ref, so this repository can hold one pi package per consumer scope; a second one would need the switch `harness-customizations` describes (the root becomes one pi package with package filters).
+
 
 ## 3. Tools
 
@@ -351,7 +360,7 @@ Sizes as in `docs/design/arch/definition-of-ready.md` R11. Each slice is a `feat
 |---|---|---|---|
 | C1 | Create the pi package in `extension/pi/` and move the host-neutral modules of §7.2 into `extension/pi/lib/`; the omp package imports them from there; layout fitness rules. No behaviour change. | M | — |
 | C2 | Seams of §7.3 with omp defaults; no behaviour change. | S | C1 |
-| R1 | Distribution from git per Till's decision among the options of §2.4 (superseding the GitHub Packages publish this row named before); install section of the README. | S | C1 |
+| R1 | Distribution from git by package-root tag `pi-v<version>` (§2.4, superseding the GitHub Packages publish this row named before); release steps in the root README, install section of the package README. | S | C1 |
 | PI1 | pi adapter: the `agent-message-bus` settings key read with `pi.getSettings()`, TypeBox schema, warnings, token resolution and fallback, the `/agent-message-bus` command with `ctx.reload()`, start sequence, identity check, tool registration with schema edits and annotations. No stream yet. | M | C2 |
 | PI2 | Inbox: stream after tools, pi mechanism table, custom message, ack via `context`, context block, 409 and 401 handling, `session_shutdown`. | M | PI1 |
 | PI3 | Local `bus_wait` with `endWaitOnHandOver` and the forwarded path. | S | PI2 |
@@ -366,7 +375,6 @@ Run on 2026-12-04 in pi 1.7.0 `--mode rpc` (not yet under Orca) with a throwaway
 
 ## 8. Open decisions
 
-- **Distribution from git (§2.4).** pi 1.7.0 installs a git source as a whole repository, and this repository's root is the omp package. Options A (release tags of `extension/pi/`'s own tree), B (a repository of its own) and C (the pi package as the root, after X1); Till decides.
 
 - **Is the omp package worth keeping (after T1)?** The question is not whether the pi package can replace the omp package, but whether the omp package adds enough in omp through omp-only features: `aside` delivery, the `interruptible` wait, subagent handling and omp's plugin settings (table in §7.2). If it does, keep it: it uses those features, the shared library `@till-muellers/agent-message-bus-core` is extracted, and whether the package is renamed to `@till-muellers/agent-message-bus-omp` is decided then. If it does not, retire `@till-muellers/omp-agent-message-bus` instead of renaming it: omp users install the pi package, the omp code is deleted, and no library is made.
 - **Message form.** A custom message keeps `details` for the ack. A pi memory extension (Hindsight) may not retain custom messages **[INFERENCE, unverified]**; a companion can retain from `agent-bus:entry` instead. Delivering as user messages would lose `details` and with them the ack key.
@@ -383,6 +391,8 @@ Run on 2026-12-04 against omp 19.4.3 (the installed binary) and a local bus buil
 | Tool registration | With a trial-only wrapper outside the package that handed the factory a `getSettings()` returning the key: the start passed (protocol, identity), all 11 tools registered without error, the inbox stream opened (`connected: true` on the bus). Whether omp honours `exposure` and `annotations` was not checked. |
 | Steer while busy | Same wrapper, model `new-api/claude-haiku-5-5`: a direct message sent during a `bash` tool call entered the run after the tool result, at the next turn's start, before the next model call; no second run. |
 | Wake while idle | Same wrapper: a direct message to the idle session started a run whose first message was the `agent-bus` custom message. |
+
+Until Till decides, the omp package stays: without a settings source in omp the pi package stays inactive there, so omp sessions keep using the omp package.
 
 Recommendation for the keep-or-retire decision: as it is, the pi package does not work in omp at all, since its only configuration source is missing there. Delivery itself works in omp (steer after the tool batch, idle wake), so the omp package's `aside` adds little over the pi package's `steer`; what keeps the omp package necessary today is configuration, then subagents, `/bus` with spawn, launchers and the local server. Retiring the omp package would need either an omp-side settings source for the pi package (a separate omp package, which is what exists) or `pi.getSettings()` in omp. Keeping it costs the shared library of §7.2 (X1).
 

@@ -99,7 +99,7 @@ Conventions and working method for contributors and coding agents in this repo.
 - `hotfix/<name>`: branched from `main`; PR into `main`, tag the new patch version, PR `main` into `develop`.
 
 ### Versions
-SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). `extension/pi/package.json` carries the same version (`tests/pi/package.test.ts`). Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
+SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). `extension/pi/package.json` carries the same version (`tests/pi/package.test.ts`), and every release also gets the pi package's package-root tag `pi-v<version>`: a commit holding only the tree of `extension/pi/` at the `main` merge commit tagged `v<version>` (steps in the root [README](../README.md#releasing)). pi 1.7.0 installs a git source as a whole repository and finds a package only at its root, so this tag is how pi users install it. Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
 
 ### CI
 - Local checks are the regular gate (see [Commands](#commands)). CI runs on Linux only; to reproduce a Linux-only failure locally: `wsl -e bash -lc "cd /mnt/d/repos/<worktree>/server && go test ./..."`.

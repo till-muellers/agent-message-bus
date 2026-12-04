@@ -20,7 +20,8 @@
 		"index.ts",
 		"adapter",
 		"lib",
-		"README.md"
+		"README.md",
+		"CHANGELOG.md"
 	],
 	"pi": {
 		"extensions": [

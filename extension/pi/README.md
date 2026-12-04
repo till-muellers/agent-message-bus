@@ -12,16 +12,22 @@ It speaks the bus's own terms and knows nothing about any team built on it. The 
 
 ## Install
 
-The package lives in `extension/pi/` of this repository. pi 1.7.0 installs a git source as a whole repository and loads only what the repository root declares, and the root is the omp package, so `pi install git:github.com/till-muellers/agent-message-bus@<tag>` does not load this package yet. How it will be installed from git is open ([analysis.md §2.4](../../docs/design/specs/pi-adapter/analysis.md#24-deployment)).
-
-Until then, load a checkout by path; the package has no runtime dependencies, pi supplies its SDK and `typebox`:
+Every release of this repository has a tag `pi-v<version>` whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
 
 ```sh
-pi -e <checkout>/extension/pi/index.ts                                     # one run
-pi --agent-dir <bot>/.pi/agent install <checkout>/extension/pi             # an Orca bot's own agent dir
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v<version>
+pi install git:github.com/till-muellers/agent-message-bus@pi-v<version>      # every pi session of the user
+pi --agent-dir <bot>/.pi/agent list
 ```
 
-A path install is for developing on the machine that holds the checkout, not for deploying.
+The tag is pinned and never moves: to update, install the new tag with the same command, which replaces the entry. `pi remove git:github.com/till-muellers/agent-message-bus` removes it. The package has no runtime dependencies (pi supplies its SDK and `typebox`), so pi's `npm install` in the clone fetches nothing.
+
+While developing, load a checkout by path instead; this is for the machine that holds the checkout, never for deploying:
+
+```sh
+pi -e <checkout>/extension/pi/index.ts
+pi --agent-dir <throwaway> install <checkout>/extension/pi
+```
 
 ## Settings
 
@@ -91,4 +97,4 @@ No payload carries the token.
 
 ## Development
 
-The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. Its host-neutral modules (`lib/`) are shared with the omp package at the repository root, which imports them from here. Tests are under [`tests/pi/`](../../tests/pi/) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](../../.omp/AGENTS.md).
+The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. Changes go into [`CHANGELOG.md`](CHANGELOG.md) under `Unreleased`; the release steps (version, changelog heading, the tag in this README, the package-root tag) are in the root [README](../../README.md#releasing). Its host-neutral modules (`lib/`) are shared with the omp package at the repository root, which imports them from here. Tests are under [`tests/pi/`](../../tests/pi/) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](../../.omp/AGENTS.md).
