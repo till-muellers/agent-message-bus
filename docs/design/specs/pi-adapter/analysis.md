@@ -142,7 +142,7 @@ pi runs npm for the install, so registry access is npm's: every installing machi
 //npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
 ```
 
-The package has no runtime dependencies; pi supplies its SDK and `typebox`, which are `"*"` peer dependencies and never in `dependencies` (`pi-docs:packages.md`). While developing, an agent loads a checkout by path (`pi install <checkout>/extension/pi` after `npm install` there, or `pi -e`); pi neither copies nor installs a local path.
+The package has no runtime dependencies; pi supplies its SDK and `typebox`, which are `"*"` peer dependencies and never in `dependencies` (`pi-docs:packages.md`). At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent` and its schema from `typebox`. Both are also `devDependencies` for types and tests (approved by Till, 2026-12-04); the tests build settings with pi's exported `SettingsManager.create(cwd, agentDir, { projectTrusted })`, so they get pi's own merge and trust rules, as the cookbook recipe does. While developing, an agent loads a checkout by path (`pi install <checkout>/extension/pi` after `npm install` there, or `pi -e`); pi neither copies nor installs a local path.
 
 ## 3. Tools
 
@@ -292,7 +292,7 @@ Two rules of the harness cookbook (`skills/harness-cookbook/SKILL.md`, "Rules th
 - A package is built for one harness. If another harness loads it as it is, that is welcome: it stays a package of its own harness, is used in the other one unchanged, and no separate package is made for the other harness.
 - Base harness first, derivative package only where it pays. omp derives from pi, so the bus is built for pi and that package is installed in omp when it does everything there. A separate omp package exists only when omp's own features make the bus clearly simpler or more powerful in omp, and then it uses those features instead of rebuilding them. No omp feature is reimplemented inside the pi package to keep it generic.
 
-**Target: one package, `@till-muellers/agent-message-bus-pi`** in `extension/pi/`, with a pi manifest only, the pi SDK as a `"*"` peer dependency and as a devDependency for types and tests (§8). It holds the pi adapter and the host-neutral modules of §7.1, moved there from the omp extension:
+**Target: one package, `@till-muellers/agent-message-bus-pi`** in `extension/pi/`, with a pi manifest only, the pi SDK and `typebox` as `"*"` peer dependencies and as devDependencies for types and tests (§2.4). It holds the pi adapter and the host-neutral modules of §7.1, moved there from the omp extension:
 
 | Folder | Holds |
 |---|---|
@@ -362,7 +362,6 @@ Live smoke (PI5): wake an idle agent by a direct message; steer a busy one; ack 
 
 ## 8. Open decisions
 
-- **Type dependencies.** At runtime the pi adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent` and its schema from `typebox`, which pi provides and which the package lists only as `"*"` peer dependencies (§2.4). For types and tests it wants both as devDependencies, the tests building settings with pi's exported `SettingsManager.create(cwd, agentDir, { projectTrusted })` as the cookbook recipe does. The repository asks before any new dependency (`.omp/RULES.md`).
 - **Is the omp package worth keeping (after T1)?** The question is not whether the pi package can replace the omp package, but whether the omp package adds enough in omp through omp-only features: `aside` delivery, the `interruptible` wait, subagent handling and omp's plugin settings (table in §7.2). If it does, keep it: it uses those features, the shared library `@till-muellers/agent-message-bus-core` is extracted, and whether the package is renamed to `@till-muellers/agent-message-bus-omp` is decided then. If it does not, retire `@till-muellers/omp-agent-message-bus` instead of renaming it: omp users install the pi package, the omp code is deleted, and no library is made.
 - **Message form.** A custom message keeps `details` for the ack. A pi memory extension (Hindsight) may not retain custom messages **[INFERENCE, unverified]**; a companion can retain from `agent-bus:entry` instead. Delivering as user messages would lose `details` and with them the ack key.
 - **Blackboards for pi.** Left out of v1 (§1); adding them is a policy row and a ledger entry per tool.
