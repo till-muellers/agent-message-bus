@@ -98,13 +98,14 @@ The resolved token is kept in memory only and never written to the session, the 
 
 ### 2.3 Deployment
 
-The package manifest gets a `pi` key next to `omp` (`pi-docs:packages.md`):
+The pi adapter is its own package, `@till-muellers/agent-message-bus-pi`, with a pi manifest only (one package serves exactly one harness, §7.2):
 
 ```json
-"pi": { "extensions": ["./extension/pi/index.ts"] }
+"keywords": ["pi-package"],
+"pi": { "extensions": ["./index.ts"] }
 ```
 
-so the same checkout or package serves both harnesses. An agent loads it like any pi extension: `pi install` of the package (user scope, or `--local` for the project), or a path in `settings.json` `extensions`. Several agents on one machine can share one copy; each reads its own config files.
+An agent loads it like any pi extension: `pi install npm:@till-muellers/agent-message-bus-pi` (user scope, or `--local` for the project), or a local path in `settings.json` `extensions`. pi installs the package's `dependencies` (the core, §7.2) when it installs an npm or git source; a local path uses the checkout's own `node_modules` (`pi-docs:packages.md` "Declare dependencies"). Several agents on one machine can share one installed copy; each reads its own config files.
 
 ## 3. Tools
 
@@ -247,17 +248,35 @@ The first consumer is the Orca bot team in `till-muellers/office`; its role-play
 
 About 1,650 of the 4,576 lines under `lib/` are host-neutral (counted on 601f710): `lib/bus/` except `schema.ts` (257), `lib/delivery/` (824, of which only the mechanism table in `delivery-class.ts` is omp-specific), `lib/context/` (307, with omp's `OMP_LINES`) and the text parts of `lib/render/` (envelope, escape, entry label, details, send receipt, ISO time: 266). They import nothing from `@oh-my-pi/pi-coding-agent`. The omp-only parts are the session and credential handling (promote, accept, subagents, branch re-keying), the commands, spawn, launchers, local server, plugin version probes, zod schemas and the TUI cards and quoting (`render/quote.ts` takes omp's `Theme`).
 
-### 7.2 Target layout
+### 7.2 Packages and layout
+
+One package serves exactly one harness (Till, 2026-12-04). The repository therefore ships three packages instead of today's single root package:
+
+| Package | Folder | Manifest | Dependencies |
+|---|---|---|---|
+| `@till-muellers/agent-message-bus-core` | `extension/core/` | none for any harness; `exports` of compiled ESM with `.d.ts` | no runtime dependencies; no harness SDK in any form (not runtime, peer or dev) |
+| `@till-muellers/agent-message-bus-pi` | `extension/pi/` | `pi.extensions`, keyword `pi-package` | `dependencies`: the core, exact version. `peerDependencies`: `@earendil-works/pi-coding-agent: "*"`, as pi requires for host-provided packages, never in `dependencies` (`pi-docs:packages.md`). `devDependencies`: the same SDK for types and the fake API in tests (§8). |
+| omp package (name: §8) | `extension/omp/` | `omp.extensions` | `dependencies`: the core, exact version. `@oh-my-pi/pi-coding-agent` stays as today, a `devDependency` for types and tests that omp provides at runtime; slice C1 checks omp's plugin docs for a peer-dependency rule like pi's and follows it. |
+
+What goes where:
 
 | Folder | Holds | May import |
 |---|---|---|
 | `extension/core/` | `bus/` (client, SSE, entry, errors, health), `delivery/` (loop, runner, ledger, waiters, acker, consumption, post notices, routing, sender reach, bus events, conflict), `context/`, `render/` text parts (envelope, escape, entry label, details, send receipt, ISO time), `process/runner.ts`, `version/server-protocol.ts` | nothing host-specific |
-| `extension/omp/` | today's `index.ts` and the omp-only folders, `shared/` included (its credential store is omp's configuration); the omp mechanism table | `core/`, `@oh-my-pi/*` |
-| `extension/pi/` | `index.ts` wiring, config loading and token resolution (§2), tool registration, the pi mechanism table, the `context` and `session_*` handlers, the call channel | `core/`, `@earendil-works/pi-coding-agent` (host-provided at runtime) |
+| `extension/omp/` | today's `index.ts` and the omp-only folders, `shared/` included (its credential store is omp's configuration); the omp mechanism table | the core package, `@oh-my-pi/*` |
+| `extension/pi/` | `index.ts` wiring, config loading and token resolution (§2), tool registration, the pi mechanism table, the `context` and `session_*` handlers, the call channel | the core package, `@earendil-works/pi-coding-agent` (host-provided at runtime) |
+
+**The core is a real dependency, not bundled.** Both adapters list it in `dependencies` and import it by package name, never by relative path. pi installs `dependencies` of npm and git sources; **[INFERENCE]** omp's `plugin install` does the same for its plugins, which slice C1 confirms. Each installed adapter gets its own copy of the core ("Installed packages load with separate module roots", `pi-docs:packages.md`). That is harmless: the core holds no process-wide state that two harnesses would have to share, and the two-copy handshake runs over the session's event bus, not module state. The core is published as JavaScript compiled by `tsc` with declarations, so any host loads it without transpiling a dependency; the adapters keep shipping their TypeScript entry, which both harnesses load today. **[INFERENCE]** whether pi's loader would transpile TypeScript inside `node_modules` is unverified; compiled output avoids the question.
+
+**Versions in lockstep.** The three packages carry the repository version, and the root `package.json` stays its single source (`scripts/release_version.py`). Each adapter pins the core to exactly that version, so an adapter never runs on another core. A fitness test checks that the four version fields and both pinned core versions agree.
+
+**Repository root.** The root `package.json` becomes a private workspace root (`"private": true`, `"workspaces": ["extension/*"]`) with the scripts and the version; it has no harness manifest and is never published. In the checkout the adapters resolve the core through the workspace link; packing replaces the workspace reference with the exact version. `gui/` stays outside the workspace as today. `.omp/extensions/agent-bus.ts` re-exports `extension/omp/index.ts`.
+
+**Distribution.** Today omp installs the repository root (`omp plugin install github:till-muellers/agent-message-bus`, `amb:extension/README.md` "Install"). Once the root is no longer a plugin, a git install of the repository installs nothing usable, so the release workflow publishes the three packages to a registry, the core first. Until the first publish, an agent installs from a checkout after `bun install` at the root: pi with the local path of `extension/pi`, omp with `-e <checkout>/extension/omp/index.ts`.
 
 Each adapter is configured the way its harness configures any plugin, and neither uses an OS credential store. The pi adapter follows pi's conventions (§2). The omp adapter keeps following omp's: its stored login in omp's agent directory (`PI_CODING_AGENT_DIR`, default `~/.omp/agent`, under `agent-message-bus/credentials.json`, `OMP_AGENT_BUS_DIR` overriding the folder; `amb:extension/lib/session/stored-credentials.ts`), the `/bus` command and the `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` variables read once at load. The split changes none of it; a later configuration change of the omp adapter uses omp's own config files and layering, not the pi adapter's.
 
-`package.json` points `omp.extensions` to `./extension/omp/index.ts` and adds `pi.extensions`; `.omp/extensions/agent-bus.ts` follows. `tests/layout.test.ts` gains three rules: `core/` imports no host SDK, `omp/` and `pi/` never import each other, the existing folder graph holds inside each.
+`tests/` mirrors the packages (`tests/core/`, `tests/omp/`, `tests/pi/`). `tests/layout.test.ts` gains these rules: the core imports no harness SDK and no adapter; neither adapter imports the other; an adapter imports the core only by package name; the existing folder graph holds inside each package.
 
 ### 7.3 Seams the core gets
 
@@ -278,13 +297,14 @@ Sizes as in `docs/design/arch/definition-of-ready.md` R11. Each slice is a `feat
 
 | Id | Slice | Size | Depends on |
 |---|---|---|---|
-| C1 | Move the host-neutral modules to `extension/core/`, omp to `extension/omp/`; layout fitness rules. No behaviour change. | M | — |
+| C1 | Workspace with the three packages of §7.2: move the host-neutral modules into the core package and omp into its own package (name unchanged until Till decides), core built with `tsc`, version and layout fitness rules. No behaviour change. | M | — |
 | C2 | Core seams of §7.3 with omp defaults; no behaviour change. | S | C1 |
+| R1 | Release publishes core, omp and pi packages in that order to the chosen registry; install sections of the READMEs. | S | C1 |
 | PI1 | pi adapter: config files and layering, token resolution and fallback, start sequence, identity check, tool registration with schema edits and annotations. No stream yet. | M | C2 |
 | PI2 | Inbox: stream after tools, pi mechanism table, custom message, ack via `context`, context block, 409 and 401 handling, `session_shutdown`. | M | PI1 |
 | PI3 | Local `bus_wait` with `endWaitOnHandOver` and the forwarded path. | S | PI2 |
 | PI4 | `pi.events` channels, two-copy handshake, `agent-bus:call`, `staleTopicMessages`. | S | PI2 |
-| PI5 | Docs and wording: `extension/pi/README.md`, root README, the guide's "Mail" section and `bus_wait`'s server description name pi next to omp (then regenerate `server/TOOLS.md`); live smoke in pi `rpc` under Orca. | S | PI3, PI4 |
+| PI5 | Docs and wording: `extension/pi/README.md`, root README, the guide's "Mail" section and `bus_wait`'s server description name pi next to omp (then regenerate `server/TOOLS.md`); live smoke in pi `rpc` under Orca. | S | PI3, PI4, R1 |
 
 Tests run against a fake pi API in `tests/pi/` (as `tests/fakes.ts` does for omp); the delivery and ledger tests of the core are shared.
 
@@ -292,7 +312,8 @@ Live smoke (PI5): wake an idle agent by a direct message; steer a busy one; ack 
 
 ## 8. Open decisions
 
-- **Type dependency.** At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent`, which pi provides to its extensions and which must not be listed in `dependencies` (`pi-docs:packages.md`). For its types and the fake API in tests it wants the package as a devDependency. The repository asks before any new dependency (`.omp/RULES.md`); the alternative is local structural types, as `bus-events.ts` does for omp's event bus.
-- **Package name.** `@till-muellers/omp-agent-message-bus` names omp. Keep it and add the `pi` key, or rename for the next minor release.
+- **Type dependency.** At runtime the pi adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent`, which pi provides and which the package lists only as a `"*"` peer dependency (§7.2). For its types and the fake API in tests it wants the package as a devDependency. The repository asks before any new dependency (`.omp/RULES.md`); the alternative is local structural types, as `bus-events.ts` does for omp's event bus.
+- **Name of the omp package.** Rename `@till-muellers/omp-agent-message-bus` to `@till-muellers/agent-message-bus-omp`, matching `-core` and `-pi`, or keep it. A rename means every existing install removes the old name and installs the new one; `omp plugin upgrade @till-muellers/omp-agent-message-bus` no longer finds an update.
+- **Registry.** Public npm under the `@till-muellers` scope (installs need no credentials) or GitHub Packages (every installing machine needs a token with `read:packages`). Needed once the root is no longer installable from git (§7.2).
 - **Message form.** A custom message keeps `details` for the ack. A pi memory extension (Hindsight) may not retain custom messages **[INFERENCE, unverified]**; a companion can retain from `agent-bus:entry` instead. Delivering as user messages would lose `details` and with them the ack key.
 - **Blackboards for pi.** Left out of v1 (§1); adding them is a policy row and a ledger entry per tool.
