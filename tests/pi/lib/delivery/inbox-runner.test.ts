@@ -37,7 +37,7 @@ describe("the inbox runner", () => {
 		expect(stopped).toBe(1);
 	});
 
-	test("a rejected token stops the loop and is reported once", async () => {
+	test("a rejected token stops the loop and is reported once, through onRejected alone", async () => {
 		let rejected = 0;
 		const warnings: string[] = [];
 		const { promise, resolve } = Promise.withResolvers<void>();
@@ -54,7 +54,7 @@ describe("the inbox runner", () => {
 		runner.start(sink);
 		await promise;
 		expect(rejected).toBe(1);
-		expect(warnings).toEqual(["invalid token"]);
+		expect(warnings).toEqual([]);
 		runner.stop();
 	});
 });

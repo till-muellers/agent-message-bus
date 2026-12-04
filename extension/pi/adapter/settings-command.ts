@@ -42,13 +42,27 @@ export function parseCommand(args: string): SettingsCommand {
  */
 export function writeOwnSetting(path: string, key: string, value: unknown): string | undefined {
 	const text = existsSync(path) ? readFileSync(path, "utf-8").replace(/^\uFEFF/, "") : "{}";
-	const settings = JSON.parse(text) as Record<string, unknown>;
+	let settings: Record<string, unknown>;
+	try {
+		settings = JSON.parse(text) as Record<string, unknown>;
+	} catch (error) {
+		return `${path} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`;
+	}
 	const own = { ...(settings[EXTENSION_NAME] as Record<string, unknown> | undefined), [key]: value };
 	if (!validateSettings.Check(own)) return schemaProblems(own).join("; ");
 	settings[EXTENSION_NAME] = own;
 	mkdirSync(dirname(path), { recursive: true });
 	writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
 	return undefined;
+}
+
+/** A whole environment reference: `$NAME` or `${NAME}`. */
+const REFERENCE = /^\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$/;
+
+/** Why a value must not go into a project file, which is usually committed: a token there is only a reference. */
+export function projectProblem(key: string, value: unknown): string | undefined {
+	if (key !== "token" || (typeof value === "string" && REFERENCE.test(value))) return undefined;
+	return `${EXTENSION_NAME}.token: a project file holds only a reference ($NAME or \${NAME}), never a token`;
 }
 
 /** Registers the command; `describe` is the text the bare command shows. */
@@ -63,6 +77,8 @@ export function registerSettingsCommand(pi: ExtensionAPI, describe: () => string
 				if (command.project && !ctx.isProjectTrusted()) {
 					return ctx.ui.notify(`${EXTENSION_NAME}: the project is not trusted; its settings are not written`, "error");
 				}
+				const refused = command.project ? projectProblem(command.key, command.value) : undefined;
+				if (refused) return ctx.ui.notify(refused, "error");
 				// getAgentDir() in the handler: --agent-dir takes effect only after the modules have loaded.
 				const path = command.project ? join(ctx.cwd, CONFIG_DIR_NAME, "settings.json") : join(getAgentDir(), "settings.json");
 				const problem = writeOwnSetting(path, command.key, command.value);

@@ -5,7 +5,7 @@
  * Every bus call, the model's and a companion's, goes through `call`, which fills in the configured space.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BusError, type BusClient, type FetchLike } from "../lib/bus/client.ts";
+import { BusError, type BusClient, type FetchLike, type RemoteTool } from "../lib/bus/client.ts";
 import type { ActiveCredentials } from "../lib/bus/credentials.ts";
 import type { Entry } from "../lib/bus/entry.ts";
 import { errorMessage } from "../lib/bus/errors.ts";
@@ -60,8 +60,12 @@ function staleTopic(state: ProcessState): (entry: Entry) => boolean {
 }
 
 export function createRuntime(deps: RuntimeDeps): Runtime {
-	const { pi, ctx, config, client, report } = deps;
+	const { pi, ctx, config, client } = deps;
 	const abort = new AbortController();
+	// After session_shutdown pi drops this runtime and its ctx: late results of the start or the stream stay silent.
+	const report = (message: string): void => {
+		if (!abort.signal.aborted) deps.report(message);
+	};
 	const credentials: ActiveCredentials = { url: config.serverUrl, token: config.token };
 	let active = false;
 	let status = "connecting";
@@ -92,6 +96,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 
 	function deactivate(reason: string): void {
 		active = false;
+		if (abort.signal.aborted) return;
 		status = `inactive: ${reason}`;
 		const bus = new Set(registered);
 		pi.setActiveTools(pi.getActiveTools().filter(name => !bus.has(name)));
@@ -107,8 +112,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 		return client.callTool(config.serverUrl, config.token, tool, { ...args, space: config.space }, { signal });
 	}
 
-	async function register(role: SpaceRole): Promise<void> {
-		const remote = await client.listTools(config.serverUrl, config.token);
+	function register(remote: readonly RemoteTool[], role: SpaceRole): void {
 		const envelope = { spaceInHints: false, replyHints: config.replyHints };
 		const tools = busTools(remote, config.tools, { exposure: config.exposure, role, envelope, call });
 		for (const tool of tools) pi.registerTool(tool);
@@ -124,8 +128,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 		}
 		active = true;
 		await Promise.all([identity.refresh(), config.guide === "server" ? guide.load() : undefined]);
-		await register(outcome.role);
 		if (abort.signal.aborted) return;
+		register(outcome.tools, outcome.role);
 		status = "active";
 		inbox.open();
 	}

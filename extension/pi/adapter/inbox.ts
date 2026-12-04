@@ -10,7 +10,7 @@ import type { ActiveCredentials } from "../lib/bus/credentials.ts";
 import type { Entry } from "../lib/bus/entry.ts";
 import { createAcker } from "../lib/delivery/acker.ts";
 import type { BusEvents } from "../lib/delivery/bus-events.ts";
-import { serverWait, type WaitDeps } from "../lib/delivery/bus-wait.ts";
+import { serverWait, type WaitArgs, type WaitDeps } from "../lib/delivery/bus-wait.ts";
 import type { SessionPhase } from "../lib/delivery/delivery-class.ts";
 import { createInboxLedger } from "../lib/delivery/inbox-ledger.ts";
 import type { InboxLoopOptions } from "../lib/delivery/inbox-loop.ts";
@@ -44,6 +44,27 @@ export interface PiInbox {
 	/** A model request carried these entries. */
 	consume(ids: readonly number[]): void;
 	wait: WaitDeps;
+}
+
+/** The longest single server `bus_wait`: shorter than the idle timeouts of Node's fetch and of proxies on the way. */
+const SLICE_SECONDS = 20;
+/** The transport outlives a slice's wait by this margin. */
+const SLICE_MARGIN_MS = 10_000;
+
+/**
+ * The server's `bus_wait` in slices of at most 20 s until the call's deadline, so no request idles longer than a
+ * slice; the first slice that brings entries (or anything but an empty list) ends it.
+ */
+export function slicedForward(forward: WaitDeps["forward"], now: () => number = Date.now): WaitDeps["forward"] {
+	return async (args, _timeoutMs, signal) => {
+		const deadline = now() + (args.timeoutSeconds ?? 30) * 1000;
+		for (;;) {
+			const seconds = Math.min(SLICE_SECONDS, Math.ceil((deadline - now()) / 1000));
+			const slice: WaitArgs = { ...args, timeoutSeconds: seconds };
+			const result = await forward(slice, seconds * 1000 + SLICE_MARGIN_MS, signal);
+			if (!Array.isArray(result) || result.length > 0 || deadline - now() < 1000) return result;
+		}
+	};
 }
 
 export function createPiInbox(deps: PiInboxDeps): PiInbox {
@@ -81,7 +102,7 @@ export function createPiInbox(deps: PiInboxDeps): PiInbox {
 		wait: {
 			source: () => (runner.isOpen() ? ledger : undefined),
 			claims: ledger,
-			forward: serverWait(client, getActive, reach, deps.notActive),
+			forward: slicedForward(serverWait(client, getActive, reach, deps.notActive)),
 		},
 	};
 }

@@ -34,7 +34,7 @@ describe("the pi package manifest", () => {
 	});
 
 	test("it ships what the extension loads", () => {
-		expect(pi.files?.toSorted()).toEqual(["CHANGELOG.md", "README.md", "adapter", "index.ts", "lib"]);
+		expect(pi.files?.toSorted()).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "adapter", "index.ts", "lib"]);
 	});
 
 	test("its version moves with the repository's, the single source of a release tag", () => {

@@ -50,9 +50,10 @@ export function createInboxRunner({ client, getActive, warn, sleep, prepare, onS
 			const current = new AbortController();
 			loop = current;
 			streamed = sink;
+			// A rejected token is reported once: by onRejected when the host handles it, else as a warning.
 			const onError = (error: Error) => {
-				warn(error.message);
-				if (isRejected(error)) onRejected?.();
+				if (isRejected(error) && onRejected) onRejected();
+				else warn(error.message);
 			};
 			// A stopped loop may still report its stream's end after the next loop opened its own.
 			const onStream = (isOpen: boolean) => {

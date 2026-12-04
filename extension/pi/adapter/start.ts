@@ -1,16 +1,20 @@
 /**
  * The start of an adapter runtime (`specs/pi-adapter/analysis.md` §2.1, §4.1): the server's protocol, then `bus_whoami`,
- * which must name the configured agent in the configured space. A server that does not answer is retried with the
- * inbox backoff (1 s doubling to 30 s) until it answers or the runtime ends; a refusal ends the start for good.
+ * which must name the configured agent in the configured space, then the server's tool list. A server that does not
+ * answer one of them is retried with the inbox backoff (1 s doubling to 30 s) until it answers or the runtime ends; a
+ * refusal ends the start for good.
  */
-import type { BusClient, FetchLike } from "../lib/bus/client.ts";
+import type { BusClient, FetchLike, RemoteTool } from "../lib/bus/client.ts";
 import { probeProtocol } from "../lib/bus/health.ts";
 import { isRejected } from "../lib/delivery/inbox-loop.ts";
 import { tooOld } from "../lib/version/server-protocol.ts";
 import type { BusConfig } from "./config.ts";
 import type { SpaceRole } from "./tools.ts";
 
-export type StartOutcome = { kind: "connected"; role: SpaceRole } | { kind: "refused"; notice: string } | { kind: "aborted" };
+export type StartOutcome = { kind: "connected"; role: SpaceRole; tools: RemoteTool[] } | { kind: "refused"; notice: string } | { kind: "aborted" };
+
+/** The identity check alone: the role, or why the configured identity is refused. */
+export type IdentityOutcome = { kind: "confirmed"; role: SpaceRole } | { kind: "refused"; notice: string };
 
 export interface StartDeps {
 	client: BusClient;
@@ -35,12 +39,12 @@ function isWho(value: unknown): value is Who {
 }
 
 /** The configured identity checked against `bus_whoami`: the agent's role in the space, or why it is refused. */
-export function checkIdentity(config: BusConfig, who: unknown): StartOutcome {
+export function checkIdentity(config: BusConfig, who: unknown): IdentityOutcome {
 	if (!isWho(who)) return { kind: "refused", notice: "bus_whoami: unexpected result" };
 	if (who.name !== config.name) return { kind: "refused", notice: `the token belongs to "${who.name}", not to the configured name "${config.name}"` };
 	const space = who.spaces.find(entry => entry.name === config.space);
 	if (!space) return { kind: "refused", notice: `"${who.name}" is not in the configured space "${config.space}"` };
-	return { kind: "connected", role: space.role };
+	return { kind: "confirmed", role: space.role };
 }
 
 /** One try: the outcome, or "retry" when the server did not answer. */
@@ -54,7 +58,9 @@ async function attempt(config: BusConfig, deps: StartDeps): Promise<StartOutcome
 	const refusal = tooOld(protocol, config.serverUrl);
 	if (refusal) return { kind: "refused", notice: refusal };
 	try {
-		return checkIdentity(config, await deps.client.callTool(config.serverUrl, config.token, "bus_whoami", {}));
+		const identity = checkIdentity(config, await deps.client.callTool(config.serverUrl, config.token, "bus_whoami", {}));
+		if (identity.kind === "refused") return identity;
+		return { kind: "connected", role: identity.role, tools: await deps.client.listTools(config.serverUrl, config.token) };
 	} catch (error) {
 		return isRejected(error) ? { kind: "refused", notice: TOKEN_REJECTED } : "retry";
 	}

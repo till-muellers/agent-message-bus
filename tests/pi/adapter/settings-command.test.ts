@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCommand, writeOwnSetting } from "../../../extension/pi/adapter/settings-command.ts";
+import { parseCommand, projectProblem, writeOwnSetting } from "../../../extension/pi/adapter/settings-command.ts";
 import { useTempDirs } from "../../fakes.ts";
 
 const tempDir = useTempDirs();
@@ -45,3 +45,23 @@ describe("writeOwnSetting", () => {
 		expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ "agent-message-bus": { space: "demo" } });
 	});
 });
+
+describe("projectProblem", () => {
+	test("a project file takes a token only as an environment reference", () => {
+		expect(projectProblem("token", "amb_m_literal")).toBe("agent-message-bus.token: a project file holds only a reference ($NAME or ${NAME}), never a token");
+		expect(projectProblem("token", "pre-${WORKER_1_BUS_TOKEN}")).toBeDefined();
+		expect(projectProblem("token", "${WORKER_1_BUS_TOKEN}")).toBeUndefined();
+		expect(projectProblem("token", "$WORKER_1_BUS_TOKEN")).toBeUndefined();
+		expect(projectProblem("space", "other")).toBeUndefined();
+	});
+});
+
+describe("writeOwnSetting on a broken file", () => {
+	test("a settings.json that is no JSON is reported and left as it is", async () => {
+		const path = join(await tempDir(), "settings.json");
+		writeFileSync(path, "{ not json");
+		expect(writeOwnSetting(path, "space", "demo")).toStartWith(`${path} is not valid JSON:`);
+		expect(readFileSync(path, "utf8")).toBe("{ not json");
+	});
+});
+

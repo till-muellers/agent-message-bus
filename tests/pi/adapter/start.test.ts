@@ -28,12 +28,12 @@ const start = (options: FakeBusOptions, config: Partial<BusConfig> = {}) => star
 
 describe("the bus must confirm the configured identity", () => {
 	test("the configured member in its space connects with its role", async () => {
-		expect(await start({ tools: whoami(MEMBER) })).toEqual({ kind: "connected", role: "member" });
+		expect(await start({ tools: whoami(MEMBER) })).toEqual({ kind: "connected", role: "member", tools: [] });
 	});
 
 	test("a leader of the space connects as leader", async () => {
 		const leader = { kind: "leader", name: "worker-1", spaces: [{ name: "demo", role: "leader" }] };
-		expect(await start({ tools: whoami(leader) })).toEqual({ kind: "connected", role: "leader" });
+		expect(await start({ tools: whoami(leader) })).toEqual({ kind: "connected", role: "leader", tools: [] });
 	});
 
 	test("a token of another agent is refused, naming both", async () => {
@@ -60,7 +60,7 @@ describe("the bus must confirm the configured identity", () => {
 		let failures = 7;
 		const fetchFn: FetchLike = (url, init) => (failures-- > 0 ? Promise.reject(new TypeError("fetch failed")) : bus.fetchFn(url, init));
 		const sleeps: number[] = [];
-		expect(await startRuntime(CONFIG, deps(fetchFn, sleeps))).toEqual({ kind: "connected", role: "member" });
+		expect(await startRuntime(CONFIG, deps(fetchFn, sleeps))).toEqual({ kind: "connected", role: "member", tools: [] });
 		expect(sleeps).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]);
 	});
 

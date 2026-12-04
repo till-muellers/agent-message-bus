@@ -2,7 +2,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
+import type { FetchLike, RemoteTool } from "../../extension/pi/lib/bus/client.ts";
 import type { Entry } from "../../extension/pi/lib/bus/entry.ts";
 import type { JsonSchema } from "../../extension/pi/lib/bus/json-schema.ts";
 import { LEDGER_TOOLS } from "../../extension/pi/adapter/ledger.ts";
@@ -104,6 +104,45 @@ describe("settings", () => {
 		expect(fake.notices[0].message).toBe('agent-message-bus: the token belongs to "worker-2", not to the configured name "worker-1"');
 		expect(fake.tools.size).toBe(0);
 		expect(callsTo(b, "/v1/inbox/stream")).toEqual([]);
+	});
+});
+
+/** A fetch that holds every request to a path ending in `suffix` until `release()`. */
+function holding(fetchFn: FetchLike, suffix: string) {
+	const gate = Promise.withResolvers<void>();
+	let held = 0;
+	const wrapped: FetchLike = async (url, init) => {
+		if (url.endsWith(suffix)) {
+			held++;
+			await gate.promise;
+		}
+		return fetchFn(url, init);
+	};
+	return { fetchFn: wrapped, release: () => gate.resolve(), held: () => held };
+}
+
+describe("the start and the end of a session", () => {
+	test.each(["/v1/tools/bus_whoami", "/v1/guide", "/v1/tools"])("a session that ends while the start waits for %s touches pi no more", async suffix => {
+		const b = bus();
+		const hold = holding(b.fetchFn, suffix);
+		const fake = await started({}, b, { fetchFn: hold.fetchFn });
+		await until(() => hold.held() > 0);
+		await fake.emit("session_shutdown", { reason: "reload" });
+		hold.release();
+		await Bun.sleep(20);
+		expect(fake.staleUses).toEqual([]);
+		expect(fake.tools.size).toBe(0);
+		expect(callsTo(b, "/v1/inbox/stream")).toEqual([]);
+	});
+
+	test("a failed tool list is retried like an unreachable server", async () => {
+		let failures = 2;
+		const b = bus();
+		const fetchFn: FetchLike = (url, init) => (url.endsWith("/v1/tools") && failures-- > 0 ? Promise.resolve(errorResponse(503, "unavailable", "starting")) : b.fetchFn(url, init));
+		const fake = await started({}, b, { fetchFn });
+		await b.stream.opened;
+		expect(fake.tools.size).toBe(LEDGER_TOOLS.length);
+		expect(fake.notices).toEqual([]);
 	});
 });
 
@@ -225,6 +264,7 @@ describe("delivery", () => {
 		const b = bus({ streams: [() => errorResponse(401, "unauthenticated", "invalid token")] });
 		const fake = await started({}, b);
 		await until(() => fake.notices.some(notice => notice.message.includes("token rejected")));
+		expect(fake.notices).toEqual([{ message: "agent-message-bus: token rejected; bus tools deactivated", level: "warning" }]);
 		expect(fake.active.size).toBe(0);
 		await expect(fake.tools.get("bus_list_topics")?.execute("1", {}, undefined, undefined, fake.ctx as never)).rejects.toThrow("unavailable:");
 	});

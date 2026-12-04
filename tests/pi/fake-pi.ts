@@ -33,42 +33,53 @@ export function fakePi(options: FakePiOptions = {}) {
 	const sent: Sent[] = [];
 	const notices: Notice[] = [];
 	const active = new Set<string>();
-	const state = { settings: options.settings ?? {}, idle: options.idle ?? true, reloads: 0, loading: true };
+	const state = { settings: options.settings ?? {}, idle: options.idle ?? true, reloads: 0, loading: true, stale: false };
+	/** What the extension touched after pi dropped its runtime; pi throws there, as this fake does. */
+	const staleUses: string[] = [];
+	const live = <A extends unknown[], R>(name: string, method: (...args: A) => R) => (...args: A): R => {
+		if (state.stale) {
+			staleUses.push(name);
+			throw new Error(`stale ${name}: this extension ctx is stale after session replacement or reload`);
+		}
+		return method(...args);
+	};
 	const events = options.events ?? fakeEvents();
 	const ctx = {
 		mode: options.mode ?? "rpc",
 		hasUI: options.mode !== "print" && options.mode !== "json",
 		cwd: ".",
-		ui: { notify: (message: string, level?: string) => void notices.push({ message, level }) },
-		isIdle: () => state.idle,
+		ui: { notify: live("ctx.ui.notify", (message: string, level?: string) => void notices.push({ message, level })) },
+		isIdle: live("ctx.isIdle", () => state.idle),
 		isProjectTrusted: () => options.trusted ?? true,
 		reload: async () => void state.reloads++,
 	};
 	const pi = {
 		events,
 		on: (event: string, handler: Handler) => void handlers.set(event, [...(handlers.get(event) ?? []), handler]),
-		registerTool: (tool: ToolDefinition) => {
+		registerTool: live("pi.registerTool", (tool: ToolDefinition) => {
 			tools.set(tool.name, tool);
 			if ((tool.exposure ?? "direct") === "direct") active.add(tool.name);
-		},
+		}),
 		registerCommand: (name: string, command: { handler: (args: string, ctx: unknown) => Promise<void> | void }) => void commands.set(name, command),
-		sendMessage: (message: Sent["message"], sendOptions?: Sent["options"]) => void sent.push({ message, options: sendOptions }),
+		sendMessage: live("pi.sendMessage", (message: Sent["message"], sendOptions?: Sent["options"]) => void sent.push({ message, options: sendOptions })),
 		getSettings: () => {
 			if (state.loading) throw new Error("Extension runtime not initialized. Action methods cannot be called during extension loading.");
 			return structuredClone(state.settings);
 		},
-		getActiveTools: () => [...active],
-		setActiveTools: (names: string[]) => {
+		getActiveTools: live("pi.getActiveTools", () => [...active]),
+		setActiveTools: live("pi.setActiveTools", (names: string[]) => {
 			active.clear();
 			for (const name of names) if (tools.has(name)) active.add(name);
-		},
+		}),
 	};
 	async function emit(event: string, payload: unknown = {}): Promise<unknown[]> {
 		const results: unknown[] = [];
 		for (const handler of handlers.get(event) ?? []) results.push(await handler(payload, ctx));
+		// pi drops the runtime once its session_shutdown handlers ran.
+		if (event === "session_shutdown") state.stale = true;
 		return results;
 	}
-	return { pi: pi as unknown as ExtensionAPI, ctx, state, tools, active, commands, sent, notices, events, emit };
+	return { pi: pi as unknown as ExtensionAPI, ctx, state, tools, active, commands, sent, notices, staleUses, events, emit };
 }
 
 export type FakePi = ReturnType<typeof fakePi>;
