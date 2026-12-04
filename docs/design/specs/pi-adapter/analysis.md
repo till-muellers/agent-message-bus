@@ -1,6 +1,6 @@
 # pi adapter: the bus as a native pi extension
 
-Bead `agent-message-bus-apn`. Status: specified, not built.
+Bead `agent-message-bus-apn`. Status: C1, C2 and PI1–PI5 built (branch `feature/pi-package`); distribution from git open (§2.4); trial T1 recorded (§8.1).
 
 Ask: a pi extension that makes the bus usable in pi the way the omp extension makes it usable in omp: natively, not through MCP, so that inbox entries reach a running session by themselves and wake an idle one. It is **generic**: it speaks the bus's own terms (spaces, participants, direct messages, topics, presence, inbox) and knows nothing about any team built on top of it. A team that wants its own words (rooms, a building, phone calls) writes a separate extension on top of this one; §6 draws the line.
 
@@ -119,30 +119,30 @@ A value given to `set` is recorded in the session log, so the README tells users
 
 ### 2.4 Deployment
 
-The pi package is `@till-muellers/agent-message-bus-pi` (§7.2), with a pi manifest only:
+The pi package is `@till-muellers/agent-message-bus-pi` in `extension/pi/` (§7.2), with a pi manifest only:
 
 ```json
 "keywords": ["pi-package"],
 "pi": { "extensions": ["./index.ts"] },
-"peerDependencies": { "@earendil-works/pi-coding-agent": "*", "typebox": "*" },
-"publishConfig": { "registry": "https://npm.pkg.github.com" }
+"peerDependencies": { "@earendil-works/pi-coding-agent": "*", "typebox": "*" }
 ```
 
-It is published to GitHub Packages (Till, 2026-12-04; nothing is published publicly yet) and installed with pi's own command, following the cookbook recipe "pi: package, publish and install a customization" (`recipes/pi/package-deploy.md`):
+The package has no runtime dependencies; pi supplies its SDK and `typebox`, which are `"*"` peer dependencies and never in `dependencies` (`pi-docs:packages.md`). At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent` and its schema from `typebox`. Both are also `devDependencies` for types and tests (approved by Till, 2026-12-04); the tests build settings with pi's exported `SettingsManager.create(cwd, agentDir, { projectTrusted })`, so they get pi's own merge and trust rules, as the cookbook recipe does. The package is a bun workspace of the repository root (hoisted linker), so one `bun install` at the root serves both packages and `tests/pi/`. While developing, an agent loads a checkout by path (`pi -e <checkout>/extension/pi/index.ts`, or `pi install <checkout>/extension/pi`); pi neither copies nor installs a local path.
 
-```sh
-pi install npm:@till-muellers/agent-message-bus-pi@<version>
-pi --agent-dir <bot>/.pi/agent install npm:@till-muellers/agent-message-bus-pi@<version>   # an Orca bot's own agent dir
-```
+**Distribution: from git, how is open.** Till's rule (2026-12-04, harness cookbook `SKILL.md` "Rules that hold in every recipe") replaces the GitHub Packages registry this section named before: consumers install from a machine-independent git source with pi's own command (`pi install git:github.com/<owner>/<repo>@<ref>`), never from a registry and never from a local path except while developing. The package lives in a subfolder, and pi 1.7.0 has no git form for one:
 
-pi runs npm for the install, so registry access is npm's: every installing machine has the scope mapping and a token reference in the user `~/.npmrc`, and the token itself (`read:packages`, needed even for public GitHub packages) in the environment, never in the file:
+- `pi install git:…@<ref>` clones the whole repository into `<agent-dir>/git/<host>/<path>` and runs `npm install` there (`pi-dist:core/package-manager.js` `installGit`); `parseGitUrl` (`pi-dist:utils/git.js`) knows `@<ref>` and nothing for a path inside the repository.
+- The installed package's resources come from the root `package.json`'s `pi` key, else from the conventional folders `extensions/`, `skills/`, `prompts/`, `themes/` at the root (`collectPackageResources`). The root is the omp package (`omp` key, `extension/` folder), so pi finds nothing to load.
+- The object form of a `packages` entry (`{source, extensions: [...]}`) only narrows what the package declares (`applyPackageFilter` over `collectManifestFiles`); it cannot point at `extension/pi/index.ts`.
+- A `pi` key in the root `package.json`, or a root `extensions/` folder that re-exports the package, would make the root a mixed omp and pi package, which the cookbook rules out.
 
-```ini
-@till-muellers:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
-```
+None of the forms pi 1.7.0 offers fits the rules, so the README documents the development path only and the choice is Till's (§8):
 
-The package has no runtime dependencies; pi supplies its SDK and `typebox`, which are `"*"` peer dependencies and never in `dependencies` (`pi-docs:packages.md`). At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent` and its schema from `typebox`. Both are also `devDependencies` for types and tests (approved by Till, 2026-12-04); the tests build settings with pi's exported `SettingsManager.create(cwd, agentDir, { projectTrusted })`, so they get pi's own merge and trust rules, as the cookbook recipe does. While developing, an agent loads a checkout by path (`pi install <checkout>/extension/pi` after `npm install` there, or `pi -e`); pi neither copies nor installs a local path.
+| Option | How a consumer installs | Cost |
+|---|---|---|
+| A. Release tags of the package's own tree | `pi install git:github.com/till-muellers/agent-message-bus@pi-v<version>`: the release workflow runs `git subtree split --prefix extension/pi` and tags the resulting commit, whose root is the pi package | one release step and a second tag namespace in this repository; the split tree must hold everything the package imports (it does: §7.2 layout rule) |
+| B. A repository of its own | `pi install git:github.com/till-muellers/agent-message-bus-pi@v<version>`, mirrored from `extension/pi/` by CI or moved there | a second repository and a sync, or a cross-repository move of the host-neutral modules the omp package imports |
+| C. The pi package becomes the repository root | `pi install git:github.com/till-muellers/agent-message-bus@v<version>` | only after X1 retires the omp package (§8); until then the root is the omp package |
 
 ## 3. Tools
 
@@ -156,7 +156,7 @@ The package has no runtime dependencies; pi supplies its SDK and `typebox`, whic
 - `bus_inbox_ack` is never registered: the extension owns the acknowledgement (§4.3). `bus_inbox_read` is not registered: push delivery and `bus_wait` cover it.
 - Each tool carries MCP `annotations` (`pi-docs:extensions.md` "Tool Exposure"), so a permission extension such as `@pi-kit/permissions` can decide which calls run unasked: reads and `bus_wait` `readOnlyHint: true`; sends and topic creation `readOnlyHint: false, destructiveHint: false, openWorldHint: true` (they reach other agents); subscribe and unsubscribe `readOnlyHint: false, destructiveHint: false, idempotentHint: true`; `bus_close_topic` `destructiveHint: true` (table in `pi-tools.feature`). **[INFERENCE]** whether `@pi-kit/permissions` reads annotations or only tool names is unverified; names are stable either way.
 - `exposure` from the configuration applies to all registered tools. `deferred` lets a companion extension (§5) wrap them in its own tools through `ctx.executeTool()` while the model sees only the companion's tools.
-- Results: send receipts are rendered as text (`to: live|queued`, core `render/send-receipt.ts`); other results stay compact JSON; errors read `<code>: <message>` (`amb:server/TOOLS.md` "Errors").
+- Results: send receipts are rendered as the core's receipt text (`Delivered to worker-2.`, `Queued for worker-2; it is not connected right now.`, core `render/send-receipt.ts`); `bus_wait` entries as envelopes; other results stay compact JSON; errors read `<code>: <message>` (`amb:server/TOOLS.md` "Errors").
 
 ### 3.2 Common precondition
 
@@ -297,7 +297,9 @@ Two rules of the harness cookbook (`skills/harness-cookbook/SKILL.md`, "Rules th
 | Folder | Holds |
 |---|---|
 | `extension/pi/lib/` (host-neutral) | `bus/` (client, SSE, entry, errors, health), `delivery/` (loop, runner, ledger, waiters, acker, consumption, post notices, routing, sender reach, bus events, conflict), `context/`, `render/` text parts (envelope, escape, entry label, details, send receipt, ISO time), `process/runner.ts`, `version/server-protocol.ts`; no import of any harness SDK |
-| `extension/pi/` (adapter) | `index.ts` wiring, config loading and token resolution (§2), tool registration, the pi mechanism table, the `context` and `session_*` handlers, the call channel |
+| `extension/pi/` (adapter) | `index.ts` wiring; `adapter/`: config loading and token resolution (§2), the config command, the start and identity check, tool registration, the pi mechanism table, the inbox wiring, the runtime of one session with the call channel |
+
+Built so (C1): besides the modules above, the waiting of `bus_wait` (ledger, forwarded server wait, claims; from the omp `tools/wait-tool.ts`) moved to `lib/delivery/bus-wait.ts` and the participants lookup of the sender reach to `lib/delivery/sender-reach.ts`, since both adapters need them; the omp `wait-tool.ts` keeps only its tool definition (zod schema, `interruptible`). `JsonSchema` moved out of the omp `bus/schema.ts` to `lib/bus/json-schema.ts`, `SendKind` to `lib/render/send-receipt.ts`.
 
 **omp can load the pi package as it is.** omp 18.12.6 reads a package's `omp` manifest and falls back to its `pi` manifest (`omp:src/extensibility/plugins/installer.ts:70`, `plugins/manager.ts:629`, `extensions/directory-resolution.ts:69`), and resolves imports of `@earendil-works/pi-coding-agent` to its own API through a compatibility shim that also exports `getAgentDir` and `CONFIG_DIR_NAME` (`omp:src/extensibility/legacy-pi-coding-agent-shim.ts`; `omp:` = `@oh-my-pi/pi-coding-agent` 18.12.6 in this repository's `node_modules`; the cookbook's omp recipe confirms the same for omp 19.4.3). **[INFERENCE]** Whether `pi.getSettings()` in omp returns anything for the `agent-message-bus` key is unverified; omp keeps its settings in `config.yml` and plugin settings in its own lockfile, so trial T1 checks it first.
 
@@ -305,10 +307,10 @@ Two rules of the harness cookbook (`skills/harness-cookbook/SKILL.md`, "Rules th
 
 | omp feature the omp package uses | The pi package in omp |
 |---|---|
-| Delivery as `aside`: at the next step boundary without interrupting the running tool batch, waking an idle session (`omp-parity/omp-delivery.feature`) | `steer` with `triggerTurn` **[INFERENCE: how omp handles an extension `steer` while busy is to be tested]** |
+| Delivery as `aside`: at the next step boundary without interrupting the running tool batch, waking an idle session (`omp-parity/omp-delivery.feature`) | `steer` with `triggerTurn`: in omp 19.4.3 a busy session gets the entry after the running tool batch, before the next model call, and an idle one starts a run (T1, §8.1) |
 | `interruptible` `bus_wait`: omp aborts the wait when an aside or steer is queued | the ledger ends the wait itself (§3.4), which works in omp too |
 | Subagents: blackboard allow-list, the main session's identity, attribution line, no stream of their own (`omp-parity/omp-subagents.feature`) | none: each subagent loads its own instance with the full tool set and the same identity; its stream is refused with 409 |
-| Plugin settings: an `omp.settings` block in the manifest, set through `omp plugin config` and `/settings`, user values in omp's plugin lockfile, project values in `.omp/plugin-overrides.json` (cookbook `recipes/omp/plugin-config.md`) | the `settings.json` key of §2, if `pi.getSettings()` serves it in omp at all (above) |
+| Plugin settings: an `omp.settings` block in the manifest, set through `omp plugin config` and `/settings`, user values in omp's plugin lockfile, project values in `.omp/plugin-overrides.json` (cookbook `recipes/omp/plugin-config.md`) | none: omp 19.4.3 has no `pi.getSettings()`, so the pi package stays inactive in omp (T1, §8.1) |
 | Tool presentation: `loadMode` essential/discoverable and `approval` tiers (`amb:extension/lib/tools/tool-policy.ts`) | pi `exposure` and `annotations`; omp's defaults for extension tools are `discoverable` and approval `exec` (`omp-parity/analysis.md` §2.4) |
 | `/bus` command (login, accept, promote, spawn, server), `--bus-url`/`--bus-accept`, worker spawn with terminal launchers, local server, TUI cards and the status line | none |
 
@@ -321,7 +323,7 @@ The omp package is worth keeping if these features add enough in omp; that is Ti
 - a real dependency, not bundled: listed in `dependencies`, imported by package name, pinned to the exact version;
 - published as JavaScript compiled by `tsc` with declarations, so any host loads it without transpiling a dependency (**[INFERENCE]** whether pi's loader would transpile TypeScript inside `node_modules` is unverified);
 - no harness SDK in any form, not runtime, peer or dev;
-- versions in lockstep with both harness packages, the root `package.json` the single source (`scripts/release_version.py`), a fitness test keeping them equal; published to GitHub Packages like its users, before them;
+- versions in lockstep with both harness packages, the root `package.json` the single source (`scripts/release_version.py`), a fitness test keeping them equal; distributed from git like its users (§2.4);
 - each installed harness package gets its own copy ("Installed packages load with separate module roots", `pi-docs:packages.md`), which is harmless because the core holds no process-wide state the harnesses would share.
 
 Each package is configured the way its harness configures any plugin, and none uses an OS credential store. The pi package follows pi's conventions (§2). The omp package keeps following omp's: its stored login in omp's agent directory (`PI_CODING_AGENT_DIR`, default `~/.omp/agent`, under `agent-message-bus/credentials.json`, `OMP_AGENT_BUS_DIR` overriding the folder; `amb:extension/lib/session/stored-credentials.ts`), the `/bus` command and the `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` variables read once at load.
@@ -349,19 +351,38 @@ Sizes as in `docs/design/arch/definition-of-ready.md` R11. Each slice is a `feat
 |---|---|---|---|
 | C1 | Create the pi package in `extension/pi/` and move the host-neutral modules of §7.2 into `extension/pi/lib/`; the omp package imports them from there; layout fitness rules. No behaviour change. | M | — |
 | C2 | Seams of §7.3 with omp defaults; no behaviour change. | S | C1 |
-| R1 | Publish the pi package to GitHub Packages from CI on the release tag (`publishConfig.registry`, `actions/setup-node` with `registry-url`, `NODE_AUTH_TOKEN` from `secrets.GITHUB_TOKEN`, job permission `packages: write`); install section of its README with the `.npmrc` of §2.4. | S | C1 |
+| R1 | Distribution from git per Till's decision among the options of §2.4 (superseding the GitHub Packages publish this row named before); install section of the README. | S | C1 |
 | PI1 | pi adapter: the `agent-message-bus` settings key read with `pi.getSettings()`, TypeBox schema, warnings, token resolution and fallback, the `/agent-message-bus` command with `ctx.reload()`, start sequence, identity check, tool registration with schema edits and annotations. No stream yet. | M | C2 |
 | PI2 | Inbox: stream after tools, pi mechanism table, custom message, ack via `context`, context block, 409 and 401 handling, `session_shutdown`. | M | PI1 |
 | PI3 | Local `bus_wait` with `endWaitOnHandOver` and the forwarded path. | S | PI2 |
 | PI4 | `pi.events` channels, two-copy handshake, `agent-bus:call`, `staleTopicMessages`. | S | PI2 |
 | PI5 | Docs and wording: `extension/pi/README.md`, root README, the guide's "Mail" section and `bus_wait`'s server description name pi next to omp (then regenerate `server/TOOLS.md`); live smoke in pi `rpc` under Orca. | S | PI3, PI4, R1 |
 | T1 | Trial of the pi package in omp against the table of §7.2, `pi.getSettings()` first; result and recommendation for Till's decision (§8). | S | PI5 |
-| X1 | Per Till's decision: keep the omp package, extract `@till-muellers/agent-message-bus-core` from the pi package with both packages depending on it and publish all to GitHub Packages; or retire the omp package (delete its code and tests, point omp users to the pi package). | M | T1 |
+| X1 | Per Till's decision: keep the omp package, extract `@till-muellers/agent-message-bus-core` from the pi package with both packages depending on it and distribute them from git (§2.4); or retire the omp package (delete its code and tests, point omp users to the pi package). | M | T1 |
 
 Live smoke (PI5): wake an idle agent by a direct message; steer a busy one; ack only after a model request carried the entry (kill the process before, see it replay); second session gets the conflict notice and keeps working tools; `ack-unseen` drops a topic message sent while the process was down; what Orca's chat shows for an extension-started run (research: only the assistant's answer and tool calls).
 
+Run on 2026-12-04 in pi 1.7.0 `--mode rpc` (not yet under Orca) with a throwaway `--agent-dir` against a local bus built from this branch, the token as `${…}` reference, model `new-api/claude-haiku-5-5`: the tools registered and the stream opened; `/agent-message-bus` showed `active, inbox connected` and the token as `<set>`; a direct message to the idle session started a run that answered with `bus_send_direct`, and the entry was acknowledged after that run (the inbox was empty); a direct message sent during a `bash` call entered the same run after the tool result, before the next model call; a second process with the same identity got the conflict notice; `/agent-message-bus set replyHints false` wrote the user file, kept the token reference and reloaded, and the reloaded runtime reconnected with the new value. Not run live: the replay after a kill between delivery and the next model request, `ack-unseen` (both covered by tests), and what Orca's chat shows.
+
 ## 8. Open decisions
+
+- **Distribution from git (§2.4).** pi 1.7.0 installs a git source as a whole repository, and this repository's root is the omp package. Options A (release tags of `extension/pi/`'s own tree), B (a repository of its own) and C (the pi package as the root, after X1); Till decides.
 
 - **Is the omp package worth keeping (after T1)?** The question is not whether the pi package can replace the omp package, but whether the omp package adds enough in omp through omp-only features: `aside` delivery, the `interruptible` wait, subagent handling and omp's plugin settings (table in §7.2). If it does, keep it: it uses those features, the shared library `@till-muellers/agent-message-bus-core` is extracted, and whether the package is renamed to `@till-muellers/agent-message-bus-omp` is decided then. If it does not, retire `@till-muellers/omp-agent-message-bus` instead of renaming it: omp users install the pi package, the omp code is deleted, and no library is made.
 - **Message form.** A custom message keeps `details` for the ack. A pi memory extension (Hindsight) may not retain custom messages **[INFERENCE, unverified]**; a companion can retain from `agent-bus:entry` instead. Delivering as user messages would lose `details` and with them the ack key.
 - **Blackboards for pi.** Left out of v1 (§1); adding them is a policy row and a ledger entry per tool.
+
+### 8.1 Trial T1: the pi package in omp
+
+Run on 2026-12-04 against omp 19.4.3 (the installed binary) and a local bus built from this branch, with a throwaway profile (`omp --profile amb-pi-trial --mode rpc --no-extensions -e extension/pi/index.ts`, removed afterwards) and `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` set.
+
+| Check | Result |
+|---|---|
+| Loading | omp loads `extension/pi/index.ts` and maps `@earendil-works/pi-coding-agent` and `typebox` to its own modules; `/agent-message-bus` is registered and answers. |
+| `pi.getSettings()` | Absent: `session_start` fails with `pi.getSettings is not a function` (omp reports `extension_error`), the package stays inactive, `/agent-message-bus` says "not configured". omp keeps its settings in `config.yml` and plugin settings in its lockfile (§7.2), so the `settings.json` key has no counterpart in omp. |
+| Tool registration | With a trial-only wrapper outside the package that handed the factory a `getSettings()` returning the key: the start passed (protocol, identity), all 11 tools registered without error, the inbox stream opened (`connected: true` on the bus). Whether omp honours `exposure` and `annotations` was not checked. |
+| Steer while busy | Same wrapper, model `new-api/claude-haiku-5-5`: a direct message sent during a `bash` tool call entered the run after the tool result, at the next turn's start, before the next model call; no second run. |
+| Wake while idle | Same wrapper: a direct message to the idle session started a run whose first message was the `agent-bus` custom message. |
+
+Recommendation for the keep-or-retire decision: as it is, the pi package does not work in omp at all, since its only configuration source is missing there. Delivery itself works in omp (steer after the tool batch, idle wake), so the omp package's `aside` adds little over the pi package's `steer`; what keeps the omp package necessary today is configuration, then subagents, `/bus` with spawn, launchers and the local server. Retiring the omp package would need either an omp-side settings source for the pi package (a separate omp package, which is what exists) or `pi.getSettings()` in omp. Keeping it costs the shared library of §7.2 (X1).
+
