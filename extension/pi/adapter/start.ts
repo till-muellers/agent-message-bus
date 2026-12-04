@@ -1,0 +1,72 @@
+/**
+ * The start of an adapter runtime (`specs/pi-adapter/analysis.md` §2.1, §4.1): the server's protocol, then `bus_whoami`,
+ * which must name the configured agent in the configured space. A server that does not answer is retried with the
+ * inbox backoff (1 s doubling to 30 s) until it answers or the runtime ends; a refusal ends the start for good.
+ */
+import type { BusClient, FetchLike } from "../lib/bus/client.ts";
+import { probeProtocol } from "../lib/bus/health.ts";
+import { isRejected } from "../lib/delivery/inbox-loop.ts";
+import { tooOld } from "../lib/version/server-protocol.ts";
+import type { BusConfig } from "./config.ts";
+import type { SpaceRole } from "./tools.ts";
+
+export type StartOutcome = { kind: "connected"; role: SpaceRole } | { kind: "refused"; notice: string } | { kind: "aborted" };
+
+export interface StartDeps {
+	client: BusClient;
+	fetchFn: FetchLike;
+	sleep(ms: number, signal: AbortSignal): Promise<void>;
+	signal: AbortSignal;
+}
+
+const INITIAL_DELAY_MS = 1000;
+const MAX_DELAY_MS = 30_000;
+
+export const TOKEN_REJECTED = "token rejected";
+
+interface Who {
+	name: string;
+	spaces: { name: string; role: SpaceRole }[];
+}
+
+function isWho(value: unknown): value is Who {
+	const who = value as Partial<Who> | null;
+	return typeof who?.name === "string" && Array.isArray(who.spaces);
+}
+
+/** The configured identity checked against `bus_whoami`: the agent's role in the space, or why it is refused. */
+export function checkIdentity(config: BusConfig, who: unknown): StartOutcome {
+	if (!isWho(who)) return { kind: "refused", notice: "bus_whoami: unexpected result" };
+	if (who.name !== config.name) return { kind: "refused", notice: `the token belongs to "${who.name}", not to the configured name "${config.name}"` };
+	const space = who.spaces.find(entry => entry.name === config.space);
+	if (!space) return { kind: "refused", notice: `"${who.name}" is not in the configured space "${config.space}"` };
+	return { kind: "connected", role: space.role };
+}
+
+/** One try: the outcome, or "retry" when the server did not answer. */
+async function attempt(config: BusConfig, deps: StartDeps): Promise<StartOutcome | "retry"> {
+	let protocol: number | undefined;
+	try {
+		protocol = await probeProtocol(deps.fetchFn, config.serverUrl);
+	} catch {
+		return "retry";
+	}
+	const refusal = tooOld(protocol, config.serverUrl);
+	if (refusal) return { kind: "refused", notice: refusal };
+	try {
+		return checkIdentity(config, await deps.client.callTool(config.serverUrl, config.token, "bus_whoami", {}));
+	} catch (error) {
+		return isRejected(error) ? { kind: "refused", notice: TOKEN_REJECTED } : "retry";
+	}
+}
+
+/** Tries until the server answers, the start is refused or `deps.signal` aborts. */
+export async function startRuntime(config: BusConfig, deps: StartDeps): Promise<StartOutcome> {
+	for (let delay = INITIAL_DELAY_MS; !deps.signal.aborted; delay = Math.min(delay * 2, MAX_DELAY_MS)) {
+		const outcome = await attempt(config, deps);
+		if (deps.signal.aborted) break;
+		if (outcome !== "retry") return outcome;
+		await deps.sleep(delay, deps.signal);
+	}
+	return { kind: "aborted" };
+}
