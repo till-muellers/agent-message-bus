@@ -10,15 +10,15 @@ Feature: pi adapter tools in the bus's own terms
     Given a bus with leader "lead" and members "worker-1" and "worker-2" in space "demo"
     And "worker-1" runs in a pi session with the extension active for space "demo"
 
-  Rule: The extension registers the ledger's tools the server serves and the settings select
+  Rule: The extension registers the ledger's tools the server serves and the configuration selects
 
     Scenario: The default set
       Then the session has the tools bus_send_direct, bus_list_topics, bus_create_topic, bus_subscribe_topic, bus_unsubscribe_topic, bus_send_topic, bus_list_topic_subscribers, bus_close_topic, bus_list_participants, bus_space_overview and bus_wait
       And it has no bus_inbox_ack and no bus_inbox_read
       And it has no blackboard, space management, admin or spawn tool
 
-    Scenario: The settings narrow the set
-      Given the settings say tools ["bus_send_direct", "bus_wait"]
+    Scenario: The configuration narrows the set
+      Given the configuration says tools ["bus_send_direct", "bus_wait"]
       When a pi session starts
       Then the session has exactly the bus tools bus_send_direct and bus_wait
 
@@ -29,12 +29,12 @@ Feature: pi adapter tools in the bus's own terms
       And every other tool of the default set is registered
 
     Scenario: Deferred exposure keeps the tools callable but undeclared
-      Given the settings say exposure "deferred"
+      Given the configuration says exposure "deferred"
       When a pi session starts
       Then no bus tool is declared to the model
       And another extension's tool can call bus_send_direct through ctx.executeTool
 
-  Rule: The space is fixed by the settings and never part of a schema
+  Rule: The space is fixed by the configuration and never part of a schema
 
     Scenario: A direct message without a space
       When the model calls bus_send_direct {to: "worker-2", body: "schema ready"}

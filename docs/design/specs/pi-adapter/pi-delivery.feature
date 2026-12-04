@@ -83,7 +83,7 @@ Feature: pi adapter delivery of inbox entries
       Then the envelope's reply hint reads bus_send_direct {to: "worker-2"}
 
     Scenario: Reply hints can be switched off
-      Given the settings say replyHints false
+      Given the configuration says replyHints false
       When "worker-2" sends a direct message to "worker-1"
       Then the envelope ends after the body
 
@@ -167,7 +167,7 @@ Feature: pi adapter delivery of inbox entries
       Then the topic message is delivered
 
     Scenario: ack-unseen drops topic messages from before the process started
-      Given the settings say staleTopicMessages "ack-unseen"
+      Given the configuration says staleTopicMessages "ack-unseen"
       And "worker-1" is subscribed to topic "dev"
       And "worker-2" sent a message to topic "dev" and a direct message while no pi process of "worker-1" ran
       When a session of "worker-1" starts
@@ -175,7 +175,7 @@ Feature: pi adapter delivery of inbox entries
       And the topic message is not shown and is acknowledged with the watermark
 
     Scenario: ack-unseen keeps what arrived while the process was up
-      Given the settings say staleTopicMessages "ack-unseen"
+      Given the configuration says staleTopicMessages "ack-unseen"
       And the pi process of "worker-1" has held the stream since 10:00
       And at 10:05 a topic message arrived that no model request carried yet
       When pi reloads the session at 10:06

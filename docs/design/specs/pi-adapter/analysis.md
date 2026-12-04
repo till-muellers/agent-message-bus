@@ -16,7 +16,7 @@ Feature files in this folder:
 
 | File | Covers |
 |---|---|
-| `pi-config.feature` | settings file, token sources, identity check, inactive states |
+| `pi-config.feature` | config files and their layering, token value syntax and fallback, identity check, inactive states |
 | `pi-tools.feature` | tool set, fixed space, schemas, local `bus_wait`, approval hints |
 | `pi-delivery.feature` | tools before stream, steer and wake, ack on consumption, one stream per agent, session end, stale topic messages |
 | `pi-companions.feature` | `pi.events` channels for other extensions of the session, the call channel |
@@ -27,7 +27,7 @@ Feature files in this folder:
 
 | In | Out |
 |---|---|
-| One bus identity per pi agent directory, read from a settings file | `/bus` command, invites (`/bus accept`, `--bus-accept`), `/bus promote`, login/logout at runtime |
+| One bus identity per pi agent directory (or trusted project), read from config files like any pi extension's | `/bus` command, invites (`/bus accept`, `--bus-accept`), `/bus promote`, login/logout at runtime |
 | The messaging tools of one space: direct messages, topics, participants and presence, overview, `bus_wait` | Blackboards, space and membership management, admin and leader tools, `bus_spawn_worker` and the terminal launchers, a local server |
 | Push delivery of the inbox into the session, ack after consumption | Subagents (pi has none built in) |
 | A context block with identity and the server guide | TUI cards and renderers (Orca's pi host ignores them, `pi-docs:extensions.md` "Mode Behavior"); the status line |
@@ -38,16 +38,28 @@ Blackboards and management are left out because no pi consumer needs them yet, n
 
 ## 2. Configuration
 
-### 2.1 Settings file
+The extension is configured exactly like any pi extension: JSON files in pi's own configuration locations, layered the way pi layers its configuration, with secrets in pi's own value syntax. It adds no credential store, no file of its own outside these locations and no setting of its own in pi's `settings.json`.
 
-The extension reads `<agent-dir>/agent-message-bus.json`, where `<agent-dir>` is pi's agent directory as `getAgentDir()` returns it at `session_start` (`pi-dist:config.js:513-523`; `--agent-dir` sets `PI_CODING_AGENT_DIR` after modules load, so the value must never be cached at load). Identity therefore follows the agent directory, which only that agent loads; the working folder is not inspected and no environment variable carries an identity.
+### 2.1 Config files and layering
+
+pi 1.7.0 has two configuration scopes (`pi-docs:configuration.md`): the agent directory (user level, `~/.pi/agent` unless `--agent-dir` or `PI_CODING_AGENT_DIR` moves it) and `.pi` under the working directory (project level, honoured only after project trust is granted). Project settings override agent-directory settings (`pi-docs:settings.md`). For an extension's own configuration pi's docs show one convention: a JSON file named after the extension, `<agent-dir>/<name>.json` and `<cwd>/.pi/<name>.json`, project overriding global, the project file read only when `ctx.isProjectTrusted()` (`pi-docs:extensions.md` `ctx.cwd` and `ctx.isProjectTrusted()`, which builds the path from `CONFIG_DIR_NAME`; the `preset` example extension, `examples/extensions/preset.ts:66-99`, loads `getAgentDir()/presets.json` and `<cwd>/.pi/presets.json` and lets the project win). This extension uses exactly that:
+
+| Precedence | Source | Read when |
+|---|---|---|
+| 1 (highest) | `<cwd>/<CONFIG_DIR_NAME>/agent-message-bus.json` (`.pi/agent-message-bus.json`) | the project is trusted (`ctx.isProjectTrusted()`) |
+| 2 | `<agent-dir>/agent-message-bus.json`, `<agent-dir>` = `getAgentDir()` | always |
+| 3 (lowest) | environment fallback `AGENT_BUS_URL` for `serverUrl`, `AGENT_BUS_TOKEN` for `token` (§2.2) | the key is set in neither file |
+
+- Keys merge one by one: a key in the project file replaces the same key of the agent-directory file; the rest of the agent-directory file stays. Arrays (`tools`) are replaced, not combined.
+- Both files are read at every `session_start`, so `/reload` picks up a changed file as it does for pi's own settings (`pi-docs:configuration.md`). `getAgentDir()` is read there, never at load: `--agent-dir` sets `PI_CODING_AGENT_DIR` only after modules load (`pi-dist:config.js:505-523`).
+- Identity therefore follows the agent directory, which only that agent loads, unless a trusted project names another one. Several agents on one machine share one copy of the extension; each has its own agent directory.
 
 | Key | Required | Meaning | Example |
 |---|---|---|---|
-| `serverUrl` | yes | Base URL of the bus server | `https://bus.example.org` |
+| `serverUrl` | yes (or `AGENT_BUS_URL`) | Base URL of the bus server | `https://bus.example.org` |
 | `space` | yes | The one space this agent works in; every tool acts there | `demo` |
 | `name` | yes | The agent's name on the bus; must equal `bus_whoami.name` | `worker-1` |
-| `token` | yes | Where the token comes from, never the token itself: `vault:<target>` or `file:<path>` (§2.2) | `vault:agent-message-bus/worker-1` |
+| `token` | yes (or `AGENT_BUS_TOKEN`) | The agent's bus token in pi's config value syntax (§2.2) | `${WORKER_1_BUS_TOKEN}` |
 | `tools` | no | The subset of §3 to register, by bus name; default all of §3 | `["bus_send_direct", "bus_wait"]` |
 | `exposure` | no | pi tool exposure of the registered tools: `direct` (declared to the model) or `deferred` (callable by other tools, found by `tool_search`, not declared); default `direct` | `deferred` |
 | `guide` | no | `server`: the context block carries the server guide; `off`: identity only; default `server` | `off` |
@@ -58,24 +70,31 @@ Unknown keys are an error, so a typo does not silently fall back to a default.
 
 | State | Effect |
 |---|---|
-| No settings file | The extension stays inactive: no tools, no stream, no notice. One shared install can serve agent directories with and without a bus identity. |
-| File unreadable, invalid JSON, a missing or unknown key, a bad value | Inactive; one notice naming the file and the key, never a value. |
-| Token source fails (§2.2) | Inactive; one notice naming the source, never the token. |
+| Neither file exists and no fallback variable is set | The extension stays inactive: no tools, no stream, no notice. One shared install can serve agent directories with and without a bus identity. |
+| A file unreadable or invalid JSON; after merging, a missing or unknown key or a bad value | Inactive; one notice naming the file (or the merged configuration) and the key, never a value. |
+| The token does not resolve (§2.2) | Inactive; one notice naming the missing environment variable or saying the command failed, never the token or the command's output. |
 | Server unreachable at start | Tools stay inactive; the start is retried with the inbox backoff (1 s doubling to 30 s) until it succeeds or the session ends. |
 | Server protocol below the core's `MIN_SERVER_PROTOCOL` (2 today, `amb:extension/lib/version/server-protocol.ts`) | Inactive; the core's "too old" notice. |
 | `bus_whoami` fails with `unauthenticated` | Inactive; notice "token rejected". |
 | `bus_whoami.name` differs from `name`, or `space` is not among `bus_whoami.spaces` | Inactive; notice naming both names or the space. A token copied to the wrong agent never acts under another name. |
 
-### 2.2 Token sources
+### 2.2 The token
 
-| Source | Reads | Notes |
-|---|---|---|
-| `vault:<target>` | The password of the generic credential `<target>` in the OS credential store. Windows: Credential Manager (`CredReadW`, type generic). | v1 supports Windows only; on other platforms the source fails with "vault not supported on <platform>". How it is read without a new npm dependency (a `powershell -NoProfile` child with an inline `CredReadW` P/Invoke, run through the existing `execFile` runner) is an implementation choice of slice PI1. |
-| `file:<path>` | The file's content, trimmed; a relative path is resolved against `<agent-dir>`. | The file holds the token only. On POSIX the extension refuses a file readable by group or others, as `amb:extension/lib/shared/credential-store.ts` writes its own files `0600`. |
+`token` is an ordinary config value with the syntax pi uses for secrets in its own files, `apiKey` and headers in `models.json` and `env`/`headers` in `mcp.json` (`pi-docs:models.md` "Configure a compatible endpoint", `pi-docs:models-configuration.md`, `pi-docs:mcp.md`):
 
-There is no `env:` source and no literal token. Under Orca one environment overlay applies to every agent of a kind, so per-agent environment variables cannot hold per-agent tokens (research §5 "Secrets"); a settings file that holds the token itself would put a secret next to non-secret configuration.
+| Form | Resolves to |
+|---|---|
+| a literal | itself |
+| `$NAME` or `${NAME}`, also inside a longer string | the environment variable `NAME`; `$$` is a literal `$`, `$!` a literal `!` |
+| `!command` (the whole value) | the trimmed stdout of the command, run once per process and cached, as pi does |
 
-The token is read once per `session_start`, kept in memory only, never written to the session, the context block, a notice, a log line or a `pi.events` payload.
+pi resolves these with `resolveConfigValue` (`pi-dist:core/resolve-config-value.js`), which 1.7.0 does not export from its package entry; the adapter reproduces the same rules, and its tests pin the cases above against pi's documented behaviour.
+
+When neither file sets `token`, the extension falls back to `AGENT_BUS_TOKEN` (and `serverUrl` to `AGENT_BUS_URL`), the variables the omp extension already reads (`amb:extension/lib/session/env.ts`). This is the order pi itself uses for provider keys: a key in a config file before the provider's environment variable (`pi-docs:models.md` "When several credential sources are configured"). Like the omp extension, it reads the two fallback variables once at load and removes them from `process.env`, so commands the agent runs do not inherit them; a file value that names `${AGENT_BUS_TOKEN}` resolves against the captured value.
+
+A literal token is plain text in a config file. That is acceptable only in a file that never goes to git: the agent-directory file normally lives outside any repository; a project `.pi/agent-message-bus.json` with a literal token must be git-ignored, or use `${NAME}` instead.
+
+The resolved token is kept in memory only and never written to the session, the context block, a notice, a log line or a `pi.events` payload.
 
 ### 2.3 Deployment
 
@@ -85,7 +104,7 @@ The package manifest gets a `pi` key next to `omp` (`pi-docs:packages.md`):
 "pi": { "extensions": ["./extension/pi/index.ts"] }
 ```
 
-so the same checkout or package serves both harnesses. An agent loads it like any pi extension: `pi install` of the package, or the absolute path in `<agent-dir>/settings.json` `extensions`. Several agents on one machine can share one copy; each reads its own settings file.
+so the same checkout or package serves both harnesses. An agent loads it like any pi extension: `pi install` of the package (user scope, or `--local` for the project), or a path in `settings.json` `extensions`. Several agents on one machine can share one copy; each reads its own config files.
 
 ## 3. Tools
 
@@ -93,17 +112,17 @@ so the same checkout or package serves both harnesses. An agent loads it like an
 
 - At `session_start` the extension fetches `GET /v1/tools` and registers the tools of §3.3 that the server serves and `tools` selects. A tool the server does not serve (an older server without `bus_list_topic_subscribers`) is not registered.
 - Name, description and JSON Schema come from the server's registry, so the server stays the single source of every tool's text; pi validates plain JSON Schema (`pi-docs:extensions.md` "Tool parameter schemas"), so no zod conversion. Two schema edits:
-  - `space` is removed from every schema and filled from the settings on each call. A model that sends `space` anyway gets `invalid`.
+  - `space` is removed from every schema and filled from the configuration on each call. A model that sends `space` anyway gets `invalid`.
   - `critical` is removed when the identity's role in the space is `member`: the server would refuse it with `forbidden` (`amb:server/spec/topics.feature` "Sending to a topic", `direct-messages.feature`).
 - `bus_wait` is the extension's own tool (§3.4) with the server tool's name.
 - `bus_inbox_ack` is never registered: the extension owns the acknowledgement (§4.3). `bus_inbox_read` is not registered: push delivery and `bus_wait` cover it.
 - Each tool carries MCP `annotations` (`pi-docs:extensions.md` "Tool Exposure"), so a permission extension such as `@pi-kit/permissions` can decide which calls run unasked: reads and `bus_wait` `readOnlyHint: true`; sends and topic creation `readOnlyHint: false, destructiveHint: false, openWorldHint: true` (they reach other agents); subscribe and unsubscribe `readOnlyHint: false, destructiveHint: false, idempotentHint: true`; `bus_close_topic` `destructiveHint: true` (table in `pi-tools.feature`). **[INFERENCE]** whether `@pi-kit/permissions` reads annotations or only tool names is unverified; names are stable either way.
-- `exposure` from the settings applies to all registered tools. `deferred` lets a companion extension (§5) wrap them in its own tools through `ctx.executeTool()` while the model sees only the companion's tools.
+- `exposure` from the configuration applies to all registered tools. `deferred` lets a companion extension (§5) wrap them in its own tools through `ctx.executeTool()` while the model sees only the companion's tools.
 - Results: send receipts are rendered as text (`to: live|queued`, core `render/send-receipt.ts`); other results stay compact JSON; errors read `<code>: <message>` (`amb:server/TOOLS.md` "Errors").
 
 ### 3.2 Common precondition
 
-Every tool below exists only while the extension is active (§2.1): the settings are valid, the token is accepted and the identity matches. "Precondition" lists what the call itself needs. A failed precondition returns an error result and changes nothing; the bus checks the rule and the extension passes its error through unchanged.
+Every tool below exists only while the extension is active (§2.1): the configuration is valid, the token is accepted and the identity matches. "Precondition" lists what the call itself needs. A failed precondition returns an error result and changes nothing; the bus checks the rule and the extension passes its error through unchanged.
 
 ### 3.3 Tool ledger
 
@@ -139,7 +158,7 @@ pi has no `interruptible` tool flag, so the omp mechanism (the host aborts the t
 
 At every `session_start` (`startup`, `reload`, `new`, `resume`, `fork`; pi rebinds the extension instance for each, `pi-docs:extensions.md` "Lifecycle Overview"):
 
-1. Read the settings and the token (§2); probe `GET /healthz` for the protocol; `bus_whoami` for the identity; read the guide (`GET /v1/guide`, unless `guide: off`) and the participants into the identity cache.
+1. Read the configuration and resolve the token (§2); probe `GET /healthz` for the protocol; `bus_whoami` for the identity; read the guide (`GET /v1/guide`, unless `guide: off`) and the participants into the identity cache.
 2. Register and activate the tools (§3.1).
 3. Only then open the inbox stream. An entry must never start a run whose tool list lacks the bus tools; the omp extension learned this the hard way (ddcac31, `amb:extension/lib/connection/connection.ts` "The context block must be ready and the tools active before a streamed entry can start a turn").
 4. Every start begins with a new ledger (core `delivery/inbox-ledger.ts` invariants): entries the previous instance handed over but never got consumed replay from the server and are delivered again.
@@ -165,7 +184,7 @@ The mechanism depends on the server's delivery class (`amb:docs/design/specs/mai
 
 pi fires `context` before each model call with the conversation's messages (`pi-dist:core/extensions/runner.js:1020-1032`, a structured clone of the agent messages, system messages removed). The `agent-bus` messages among them name their entries in `details.entryIds`; the core marks them consumed and acks `upTo` the highest contiguous consumed id (core `delivery/consumption.ts`, `acker.ts`). An entry is deleted on the server only after a model request contained it, so nothing is lost when the process ends between delivery and the next model call. **[INFERENCE]** `details` survive into the `context` event unchanged; the first test of slice PI2 confirms it against pi.
 
-The same handler puts the context block first (core `context/context-block.ts`, `context-handler.ts`): a non-stored custom message, rebuilt only when its text changes, with the core's identity lines (for a member: name, server, space and its leaders), the pi host lines and, with `guide: server`, the server guide. The pi host lines replace omp's `OMP_LINES`: "Nothing to do? End your turn: bus entries start a turn by themselves. Use bus_wait only to wait for a specific reply.", "Every bus tool acts in space `<space>`." and "Your token is not in the shell: use the bus tools, not curl." The server guide describes the whole bus, including tools this extension does not register; PI5 adjusts its wording (§7.4).
+The same handler puts the context block first (core `context/context-block.ts`, `context-handler.ts`): a non-stored custom message, rebuilt only when its text changes, with the core's identity lines (for a member: name, server, space and its leaders), the pi host lines and, with `guide: server`, the server guide. The pi host lines replace omp's `OMP_LINES`: "Nothing to do? End your turn: bus entries start a turn by themselves. Use bus_wait only to wait for a specific reply.", "Every bus tool acts in space `<space>`." and "Use the bus tools, not curl." (omp's "Your token is not in the shell" is not repeated: a `${NAME}` token stays in the environment, as pi leaves every variable its config values name.) The server guide describes the whole bus, including tools this extension does not register; PI5 adjusts its wording (§7.4).
 
 ### 4.4 One stream per agent
 
@@ -207,7 +226,7 @@ The call channel exists because a companion acts outside tool calls, where `ctx.
 
 | Concern | Here (generic) | In a team's own extension |
 |---|---|---|
-| Identity, server, space, token source | settings file per agent directory | the deployed values (server URL, space, names, vault targets) |
+| Identity, server, space, token | config files in pi's layering (§2) | the deployed values (server URL, space, names, tokens) in each agent's config file |
 | Tool names and texts | bus names, server descriptions | domain names and texts (for example "enter a room" over `bus_subscribe_topic`), built with `ctx.executeTool()` over `exposure: deferred` tools |
 | Delivery, wake, ack, `bus_wait`, 409 | all of it | nothing |
 | Topic messages from before the start | `staleTopicMessages` option | choosing `ack-unseen` |
@@ -232,9 +251,11 @@ About 1,650 of the 4,576 lines under `lib/` are host-neutral (counted on 601f710
 
 | Folder | Holds | May import |
 |---|---|---|
-| `extension/core/` | `bus/` (client, SSE, entry, errors, health), `delivery/` (loop, runner, ledger, waiters, acker, consumption, post notices, routing, sender reach, bus events, conflict), `context/`, `render/` text parts (envelope, escape, entry label, details, send receipt, ISO time), `shared/credential-store.ts`, `process/runner.ts`, `version/server-protocol.ts` | nothing host-specific |
-| `extension/omp/` | today's `index.ts` and the omp-only folders; the omp mechanism table | `core/`, `@oh-my-pi/*` |
-| `extension/pi/` | `index.ts` wiring, settings and token sources, tool registration, the pi mechanism table, the `context` and `session_*` handlers, the call channel | `core/`, `@earendil-works/pi-coding-agent` types |
+| `extension/core/` | `bus/` (client, SSE, entry, errors, health), `delivery/` (loop, runner, ledger, waiters, acker, consumption, post notices, routing, sender reach, bus events, conflict), `context/`, `render/` text parts (envelope, escape, entry label, details, send receipt, ISO time), `process/runner.ts`, `version/server-protocol.ts` | nothing host-specific |
+| `extension/omp/` | today's `index.ts` and the omp-only folders, `shared/` included (its credential store is omp's configuration); the omp mechanism table | `core/`, `@oh-my-pi/*` |
+| `extension/pi/` | `index.ts` wiring, config loading and token resolution (§2), tool registration, the pi mechanism table, the `context` and `session_*` handlers, the call channel | `core/`, `@earendil-works/pi-coding-agent` (host-provided at runtime) |
+
+Each adapter is configured the way its harness configures any plugin, and neither uses an OS credential store. The pi adapter follows pi's conventions (§2). The omp adapter keeps following omp's: its stored login in omp's agent directory (`PI_CODING_AGENT_DIR`, default `~/.omp/agent`, under `agent-message-bus/credentials.json`, `OMP_AGENT_BUS_DIR` overriding the folder; `amb:extension/lib/session/stored-credentials.ts`), the `/bus` command and the `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` variables read once at load. The split changes none of it; a later configuration change of the omp adapter uses omp's own config files and layering, not the pi adapter's.
 
 `package.json` points `omp.extensions` to `./extension/omp/index.ts` and adds `pi.extensions`; `.omp/extensions/agent-bus.ts` follows. `tests/layout.test.ts` gains three rules: `core/` imports no host SDK, `omp/` and `pi/` never import each other, the existing folder graph holds inside each.
 
@@ -259,7 +280,7 @@ Sizes as in `docs/design/arch/definition-of-ready.md` R11. Each slice is a `feat
 |---|---|---|---|
 | C1 | Move the host-neutral modules to `extension/core/`, omp to `extension/omp/`; layout fitness rules. No behaviour change. | M | — |
 | C2 | Core seams of §7.3 with omp defaults; no behaviour change. | S | C1 |
-| PI1 | pi adapter: settings, token sources, start sequence, identity check, tool registration with schema edits and annotations. No stream yet. | M | C2 |
+| PI1 | pi adapter: config files and layering, token resolution and fallback, start sequence, identity check, tool registration with schema edits and annotations. No stream yet. | M | C2 |
 | PI2 | Inbox: stream after tools, pi mechanism table, custom message, ack via `context`, context block, 409 and 401 handling, `session_shutdown`. | M | PI1 |
 | PI3 | Local `bus_wait` with `endWaitOnHandOver` and the forwarded path. | S | PI2 |
 | PI4 | `pi.events` channels, two-copy handshake, `agent-bus:call`, `staleTopicMessages`. | S | PI2 |
@@ -271,8 +292,7 @@ Live smoke (PI5): wake an idle agent by a direct message; steer a busy one; ack 
 
 ## 8. Open decisions
 
-- **Type dependency.** The adapter wants `@earendil-works/pi-coding-agent` as a devDependency for its types and the fake API. The repository asks before any new dependency (`.omp/RULES.md`); the alternative is local structural types, as `bus-events.ts` does for omp's event bus.
+- **Type dependency.** At runtime the adapter imports `getAgentDir` and `CONFIG_DIR_NAME` from `@earendil-works/pi-coding-agent`, which pi provides to its extensions and which must not be listed in `dependencies` (`pi-docs:packages.md`). For its types and the fake API in tests it wants the package as a devDependency. The repository asks before any new dependency (`.omp/RULES.md`); the alternative is local structural types, as `bus-events.ts` does for omp's event bus.
 - **Package name.** `@till-muellers/omp-agent-message-bus` names omp. Keep it and add the `pi` key, or rename for the next minor release.
-- **`vault:` beyond Windows.** v1 reads the Windows Credential Manager only. macOS Keychain (`security find-generic-password`) and libsecret (`secret-tool lookup`) would need no npm dependency either; add them when a non-Windows pi agent needs one.
 - **Message form.** A custom message keeps `details` for the ack. A pi memory extension (Hindsight) may not retain custom messages **[INFERENCE, unverified]**; a companion can retain from `agent-bus:entry` instead. Delivering as user messages would lose `details` and with them the ack key.
 - **Blackboards for pi.** Left out of v1 (§1); adding them is a policy row and a ledger entry per tool.

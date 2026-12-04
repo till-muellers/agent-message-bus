@@ -44,7 +44,7 @@ Feature: pi adapter channels for companion extensions
       And the call's promise resolves with the server's result
 
     Scenario: A tool the model does not have is still callable
-      Given the settings say tools ["bus_wait"]
+      Given the configuration says tools ["bus_wait"]
       When the companion emits agent-bus:call {tool: "bus_unsubscribe_topic", args: {topic: "dev"}}
       Then the call succeeds
 
@@ -54,7 +54,7 @@ Feature: pi adapter channels for companion extensions
       And nothing is sent to the server
 
     Scenario: An inactive extension rejects calls
-      Given the extension is inactive because the settings file is missing
+      Given the extension is inactive because no configuration exists
       When the companion emits agent-bus:call {tool: "bus_send_direct", args: {to: "worker-2", body: "x"}}
       Then the call's promise rejects with "unavailable"
 
@@ -67,7 +67,7 @@ Feature: pi adapter channels for companion extensions
   Rule: Wrapping the bus tools in a companion's own tools
 
     Scenario: A companion tool calls a deferred bus tool
-      Given the settings say exposure "deferred"
+      Given the configuration says exposure "deferred"
       And the companion registers a tool of its own
       When the model calls the companion's tool
       And the companion's execute calls ctx.executeTool("bus_send_direct", {to: "worker-2", body: "hello"})
