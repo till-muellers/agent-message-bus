@@ -106,7 +106,7 @@ function modelSchema(schema: JsonSchema): JsonSchema {
 /** The entries `bus_wait` found as the envelopes push delivery shows; no entries (a timeout) and other answers stay JSON. */
 function envelopes(value: unknown): string | undefined {
 	if (!Array.isArray(value) || value.length === 0 || !value.every(isEntry)) return undefined;
-	return value.map(envelope).join("\n");
+	return value.map(entry => envelope(entry)).join("\n");
 }
 
 /** The local `bus_wait` of a main session, built on the server tool `tool` from `GET /v1/tools`, whose name it keeps. */

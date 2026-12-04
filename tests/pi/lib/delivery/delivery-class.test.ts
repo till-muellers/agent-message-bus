@@ -2,37 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseDeliveryClass } from "../../../../extension/pi/lib/bus/entry.ts";
-import { holdable, mechanismFor, phaseOf, type SessionPhase } from "../../../../extension/pi/lib/delivery/delivery-class.ts";
-
-const PHASES: SessionPhase[] = ["interactive-busy", "interactive-idle", "oneshot-busy", "oneshot-idle"];
-
-describe("the mechanism table", () => {
-	test("every class in every phase has the mechanism of the design's table", () => {
-		const table = Object.fromEntries(
-			(["interrupt", "queue", "deferred"] as const).map(cls => [cls, PHASES.map(phase => mechanismFor(cls, phase))]),
-		);
-		expect(table).toEqual({
-			interrupt: [
-				{ deliverAs: "steer", triggerTurn: false },
-				{ deliverAs: "steer", triggerTurn: true },
-				{ deliverAs: "steer", triggerTurn: false },
-				{ deliverAs: "nextTurn", triggerTurn: false },
-			],
-			queue: [
-				{ deliverAs: "aside", triggerTurn: false },
-				{ deliverAs: "aside", triggerTurn: false },
-				{ deliverAs: "aside", triggerTurn: false },
-				{ deliverAs: "nextTurn", triggerTurn: false },
-			],
-			deferred: [
-				{ deliverAs: "nextTurn", triggerTurn: false },
-				{ deliverAs: "nextTurn", triggerTurn: false },
-				{ deliverAs: "nextTurn", triggerTurn: false },
-				{ deliverAs: "nextTurn", triggerTurn: false },
-			],
-		});
-	});
-});
+import { holdable, phaseOf } from "../../../../extension/pi/lib/delivery/delivery-class.ts";
 
 describe("phaseOf", () => {
 	test("tui and rpc are interactive, print, json and an unknown mode are one-shot", () => {
@@ -74,9 +44,9 @@ describe("holdable", () => {
 describe("the delivery folder", () => {
 	const dir = resolve(import.meta.dir, "..", "..", "..", "..", "extension", "pi", "lib", "delivery");
 
-	test("only delivery-class.ts knows the delivery mechanisms", () => {
+	test("no host-neutral delivery module names a host's delivery mechanism", () => {
 		const offenders = readdirSync(dir)
-			.filter(file => file.endsWith(".ts") && file !== "delivery-class.ts")
+			.filter(file => file.endsWith(".ts"))
 			.filter(file => /"steer"|"aside"|"nextTurn"/.test(readFileSync(join(dir, file), "utf8")));
 		expect(offenders).toEqual([]);
 	});

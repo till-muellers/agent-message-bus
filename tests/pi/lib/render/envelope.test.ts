@@ -76,7 +76,7 @@ describe("envelope", () => {
 			entry(4, { type: "topic_closed", topic: "x", body: undefined }),
 			entry(5, { type: "thread_removed", threadId: 7, threadTitle: "T", body: undefined }),
 			entry(6, { type: "blackboard_removed", blackboard: "bb", body: undefined }),
-		].map(envelope);
+		].map(e => envelope(e));
 		expect(notices.map(text => text.split("\n").slice(1, -1))).toEqual([
 			["demo · topic #x closed · from lead"],
 			['demo · thread 7 "T" removed · from lead'],
@@ -143,5 +143,22 @@ describe("post notice", () => {
 		expect(text).toContain('">\nalpha · thread 7 "design" on plan · from peer\nfirst\n</agent-bus-entry>\n');
 		expect(text).toContain('">\nalpha · thread 7 "design" on plan · from lead\nsecond\n</agent-bus-entry>\n');
 		expect(text).toEndWith('from peer\nthird\nEarlier posts: bus_read_thread {space: "alpha", threadId: 7}. Answer: bus_add_post {space: "alpha", threadId: 7}.\n</agent-bus-entry>');
+	});
+});
+
+describe("envelope options (`specs/pi-adapter/pi-delivery.feature` rule 3)", () => {
+	test("a host that fills the space in gets reply hints without it", () => {
+		const text = envelope(entry(1, { from: "worker-2", type: "topic_message", topic: "dev" }), { spaceInHints: false });
+		expect(text).toContain('Reply: bus_send_topic {topic: "dev"}, or bus_send_direct {to: "worker-2"}.');
+		expect(text).not.toContain("space:");
+	});
+
+	test("reply hints switched off end the envelope after the body", () => {
+		expect(envelope(entry(1), { replyHints: false })).toBe(['<agent-bus-entry at="2026-11-08T10:00:00.500Z">', "demo · direct · from lead", "body 1", "</agent-bus-entry>"].join("\n"));
+	});
+
+	test("a post notice follows the options too", () => {
+		const posts = [entry(1, { type: "thread_post", blackboard: "plan", threadId: 7, threadTitle: "T" })];
+		expect(postNotice(posts, { spaceInHints: false })).toContain("Answer: bus_add_post {threadId: 7}.");
 	});
 });

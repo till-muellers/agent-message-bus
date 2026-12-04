@@ -1,6 +1,6 @@
 /** Bus activity on omp's extension event bus (`client.md` §3.6, `omp-parity/omp-events.feature`). */
 import { describe, expect, test } from "bun:test";
-import { announceInstance, createBusEvents } from "../../../../extension/pi/lib/delivery/bus-events.ts";
+import { announceInstance, answerCalls, CALL_CHANNEL, createBusEvents } from "../../../../extension/pi/lib/delivery/bus-events.ts";
 import { entry, fakeEvents } from "../../../fakes.ts";
 
 describe("the bus events", () => {
@@ -47,5 +47,38 @@ describe("the instance handshake", () => {
 
 	test("copies on different event buses do not see each other", () => {
 		expect([announceInstance(fakeEvents()).deferred(), announceInstance(fakeEvents()).deferred()]).toEqual([false, false]);
+	});
+});
+
+describe("the call channel (`specs/pi-adapter/pi-companions.feature` rule 3)", () => {
+	test("a call is run with its tool and arguments and settles the caller's promise", async () => {
+		const events = fakeEvents();
+		const runs: unknown[] = [];
+		answerCalls(events, async (tool, args) => {
+			runs.push([tool, args]);
+			return { ok: true };
+		});
+		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+		events.emit(CALL_CHANNEL, { tool: "bus_subscribe_topic", args: { topic: "dev" }, resolve, reject });
+		expect(await promise).toEqual({ ok: true });
+		expect(runs).toEqual([["bus_subscribe_topic", { topic: "dev" }]]);
+	});
+
+	test("a failing run rejects the caller's promise with an Error", async () => {
+		const events = fakeEvents();
+		answerCalls(events, async () => Promise.reject("unavailable"));
+		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+		events.emit(CALL_CHANNEL, { tool: "bus_send_direct", resolve, reject });
+		await expect(promise).rejects.toThrow("unavailable");
+	});
+
+	test("a malformed request is ignored and the unsubscribe stops answering", () => {
+		const events = fakeEvents();
+		let runs = 0;
+		const stop = answerCalls(events, async () => void runs++);
+		events.emit(CALL_CHANNEL, { tool: 3 });
+		stop();
+		events.emit(CALL_CHANNEL, { tool: "bus_list_topics", resolve: () => {}, reject: () => {} });
+		expect(runs).toBe(0);
 	});
 });

@@ -12,6 +12,7 @@ import { type Connection, createConnection } from "../connection/connection.ts";
 import type { SessionView } from "../connection/session-view.ts";
 import type { ServerGate } from "../connection/server-gate.ts";
 import { type BusContext, createBusContext } from "../../pi/lib/context/bus-context.ts";
+import { OMP_LINES } from "../context/omp-lines.ts";
 import { createBusEvents } from "../../pi/lib/delivery/bus-events.ts";
 import { subagentTools } from "../tools/tool-policy.ts";
 import type { SessionCredentials } from "./session-credentials.ts";
@@ -166,6 +167,7 @@ function connect(deps: SessionDeps, { credentials, identity, view, warn }: Sessi
 		isSub: () => view.sub,
 		agentId: () => view.agentId,
 		subagentTools: subagentTools(),
+		hostLines: OMP_LINES,
 	});
 	return { connection, busContext, self: hooks.self };
 }

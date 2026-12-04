@@ -1,18 +1,18 @@
 /**
- * Bus activity on omp's extension event bus (`pi.events`, `docs/design/arch/client.md` §3.6, `omp-events.feature`):
- * every entry handed over to the session and every connection change, for other extensions of the session to
- * observe. A listener that throws is logged; it never stops delivery. The same bus carries the handshake that
- * keeps a second loaded copy of this extension off.
+ * Bus activity on the host's extension event bus (`pi.events`, `docs/design/arch/client.md` §3.6, `omp-events.feature`,
+ * `specs/pi-adapter/pi-companions.feature`): every entry handed over to the session and every connection change, for
+ * other extensions of the session to observe. A listener that throws is logged; it never stops delivery. The same bus
+ * carries the handshake that keeps a second loaded copy of this extension off, and the calls companions make.
  */
 import type { Entry } from "../bus/entry.ts";
 import { errorMessage } from "../bus/errors.ts";
-import type { Mechanism } from "./delivery-class.ts";
 
 export const ENTRY_CHANNEL = "agent-bus:entry";
 export const CONNECTION_CHANNEL = "agent-bus:connection";
 export const INSTANCE_CHANNEL = "agent-bus:instance";
+export const CALL_CHANNEL = "agent-bus:call";
 
-/** The parts of omp's `EventBus` the extension uses. */
+/** The parts of the host's `EventBus` the extension uses. */
 export interface EventChannels {
 	emit(channel: string, data: unknown): void;
 	on(channel: string, handler: (data: unknown) => void): () => void;
@@ -27,8 +27,8 @@ export interface BusWho {
 }
 
 export interface BusEvents {
-	/** An entry was handed over to the session with this delivery mode. */
-	entry(entry: Entry, deliverAs: Mechanism["deliverAs"]): void;
+	/** An entry was handed over to the session with this delivery mode of the host. */
+	entry(entry: Entry, deliverAs: string): void;
 	connection(state: ConnectionState): void;
 }
 
@@ -77,4 +77,31 @@ export function announceInstance(events: EventChannels): Instance {
 	});
 	events.emit(INSTANCE_CHANNEL, { instanceId, kind: "hello" } satisfies Announcement);
 	return { deferred: () => deferred };
+}
+
+/** A companion's request on `agent-bus:call`: the bus tool, its arguments and the promise to settle. */
+export interface BusCall {
+	tool: string;
+	args: Record<string, unknown>;
+	resolve(result: unknown): void;
+	reject(error: Error): void;
+}
+
+function isCall(data: unknown): data is BusCall {
+	const call = data as Partial<BusCall> | null;
+	const args = call?.args;
+	return (
+		typeof call?.tool === "string" &&
+		typeof call.resolve === "function" &&
+		typeof call.reject === "function" &&
+		(args === undefined || (typeof args === "object" && args !== null && !Array.isArray(args)))
+	);
+}
+
+/** Answers every well-formed `agent-bus:call` with `run`; returns the unsubscribe. A malformed request is ignored. */
+export function answerCalls(events: EventChannels, run: (tool: string, args: Record<string, unknown>) => Promise<unknown>): () => void {
+	return events.on(CALL_CHANNEL, data => {
+		if (!isCall(data)) return;
+		run(data.tool, data.args ?? {}).then(data.resolve, (error: unknown) => data.reject(error instanceof Error ? error : new Error(String(error))));
+	});
 }

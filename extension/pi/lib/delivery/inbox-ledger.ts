@@ -11,6 +11,8 @@
  *   consumed but never delivered on this start's stream holds nothing and is never acked.
  * - An id a forwarded `bus_wait` claimed counts as handed over and consumed; the stream skips it, and its arrival
  *   moves the watermark, so it is acked without a model request once every older delivered id is consumed.
+ * - An entry the host marks `unseen` is consumed on arrival without being handed over; the watermark acks it like any
+ *   consumed entry.
  */
 import type { Entry } from "../bus/entry.ts";
 import { createRouting, type RoutingDeps } from "./entry-routing.ts";
@@ -18,11 +20,11 @@ import { createHandOverProgress } from "./hand-over-progress.ts";
 import { createWaiters, type WaitFilter } from "./waiters.ts";
 
 export interface InboxLedger {
-	/** The start's stream delivered `entry`: a new id goes to a waiting `bus_wait`, into a held notice or to omp. */
+	/** The start's stream delivered `entry`: a new id goes to a waiting `bus_wait`, into a held notice or to the host. */
 	deliver(entry: Entry): void;
-	/** `bus_wait`: the held entries matching `filter`, removed from the hold so omp never gets them; consumed. */
+	/** `bus_wait`: the held entries matching `filter`, removed from the hold so the host never gets them; consumed. */
 	takeHeld(filter: WaitFilter): Entry[];
-	/** `bus_wait`: the next delivered entry matching `filter`, given to the caller instead of omp; consumed; [] on timeout or abort. */
+	/** `bus_wait`: the next delivered entry matching `filter`, given to the caller instead of the host; consumed; [] on timeout or abort. */
 	awaitEntry(filter: WaitFilter, ms: number, signal?: AbortSignal): Promise<Entry[]>;
 	/** `bus_wait` forwarded to the server returned `entries`: the ones this start has not handed over are claimed and consumed; returns them. */
 	claimFromServer(entries: readonly Entry[]): Entry[];
@@ -37,6 +39,8 @@ export interface InboxLedger {
 export interface InboxLedgerDeps extends RoutingDeps {
 	/** Tells the server how far the session consumed the inbox. */
 	ack(upTo: number): Promise<void>;
+	/** Whether a new entry is consumed unseen instead of handed over (`specs/pi-adapter/analysis.md` §4.6). */
+	unseen?(entry: Entry): boolean;
 }
 
 /** The ack watermark over the ids in the order the stream delivered them. */
@@ -116,7 +120,7 @@ export function createInboxLedger(deps: InboxLedgerDeps): InboxLedger {
 		deliver(entry) {
 			watermark.delivered(entry.id);
 			const arrival = handOvers.arrival(entry.id);
-			if (arrival === "claimed") consumed([entry.id]);
+			if (arrival === "claimed" || (arrival === "new" && deps.unseen?.(entry))) consumed([entry.id]);
 			else if (arrival === "new") route(entry);
 			progress.advance(entry.id);
 		},

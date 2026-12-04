@@ -4,7 +4,7 @@
  * the renderers. A post notice carries every post of one thread the inbox ledger held (§3.5).
  */
 import type { Entry } from "../bus/entry.ts";
-import { envelope, postNotice } from "./envelope.ts";
+import { type EnvelopeOptions, envelope, postNotice } from "./envelope.ts";
 
 /** The custom type of the messages the extension sends into the session. */
 export const BUS_MESSAGE_TYPE = "agent-bus";
@@ -35,11 +35,11 @@ function message(content: string, entries: readonly Entry[]): BusMessage {
 }
 
 /** The session message of one entry. */
-export function busMessage(entry: Entry): BusMessage {
-	return message(envelope(entry), [entry]);
+export function busMessage(entry: Entry, options?: EnvelopeOptions): BusMessage {
+	return message(envelope(entry, options), [entry]);
 }
 
 /** The session message of a post notice: the posts of one thread. */
-export function noticeMessage(entries: readonly Entry[]): BusMessage {
-	return message(postNotice(entries), entries);
+export function noticeMessage(entries: readonly Entry[], options?: EnvelopeOptions): BusMessage {
+	return message(postNotice(entries, options), entries);
 }

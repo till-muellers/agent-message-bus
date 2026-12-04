@@ -31,12 +31,25 @@ function where(e: Entry): string {
 	}
 }
 
+/** How an envelope ends: the host decides whether a reply hint names the space and whether there is one at all. */
+export interface EnvelopeOptions {
+	/** The reply hint passes `space` (default); false when the host fills the space in itself. */
+	spaceInHints?: boolean;
+	/** The envelope ends with the tool call that answers it (default); false ends it after the body. */
+	replyHints?: boolean;
+}
+
+/** The arguments of a hinted tool call: the space first when the hint names it. */
+function hintArgs(e: Entry, options: EnvelopeOptions, args: string): string {
+	return options.spaceInHints === false ? `{${args}}` : `{space: "${e.space}", ${args}}`;
+}
+
 /** How to answer the entry; lifecycle notices and entries of an unknown type have nothing to answer. */
-function replyHint(e: Entry): string | undefined {
+function replyHint(e: Entry, options: EnvelopeOptions): string | undefined {
 	const { about, ended } = labelOf(e);
-	if (ended) return undefined;
-	const direct = `bus_send_direct {space: "${e.space}", to: "${e.from}"}`;
-	const topic = `bus_send_topic {space: "${e.space}", topic: "${e.topic}"}`;
+	if (ended || options.replyHints === false) return undefined;
+	const direct = `bus_send_direct ${hintArgs(e, options, `to: "${e.from}"`)}`;
+	const topic = `bus_send_topic ${hintArgs(e, options, `topic: "${e.topic}"`)}`;
 	const notJoined = `${e.from} has not joined ${e.space}, so a direct reply cannot reach it.`;
 	switch (about) {
 		case "direct":
@@ -45,8 +58,10 @@ function replyHint(e: Entry): string | undefined {
 			// Members cannot send to `all`: a broadcast is answered directly.
 			if (e.topic === "all") return e.senderNotJoined ? notJoined : `Reply: ${direct}.`;
 			return e.senderNotJoined ? `Reply: ${topic}. ${notJoined}` : `Reply: ${topic}, or ${direct}.`;
-		case "thread":
-			return `Earlier posts: bus_read_thread {space: "${e.space}", threadId: ${e.threadId}}. Answer: bus_add_post {space: "${e.space}", threadId: ${e.threadId}}.`;
+		case "thread": {
+			const thread = hintArgs(e, options, `threadId: ${e.threadId}`);
+			return `Earlier posts: bus_read_thread ${thread}. Answer: bus_add_post ${thread}.`;
+		}
 		case "blackboard":
 		case "other":
 			return undefined;
@@ -66,8 +81,8 @@ function fence(e: Entry, body: string | undefined, hint: string | undefined): st
 }
 
 /** The envelope of one entry. */
-export function envelope(e: Entry): string {
-	return fence(e, e.body === undefined ? undefined : escapeBody(e.body), replyHint(e));
+export function envelope(e: Entry, options: EnvelopeOptions = {}): string {
+	return fence(e, e.body === undefined ? undefined : escapeBody(e.body), replyHint(e, options));
 }
 
 /** A post notice shows at most this many lines of a post… */
@@ -105,9 +120,9 @@ function noticeBody(body: string): string {
 }
 
 /** The notice of the posts to one thread: every post fenced with its author, the hint once at the end. */
-export function postNotice(entries: readonly Entry[]): string {
+export function postNotice(entries: readonly Entry[], options: EnvelopeOptions = {}): string {
 	const last = entries.length - 1;
 	return entries
-		.map((e, i) => fence(e, e.body === undefined ? undefined : noticeBody(e.body), i === last ? replyHint(e) : undefined))
+		.map((e, i) => fence(e, e.body === undefined ? undefined : noticeBody(e.body), i === last ? replyHint(e, options) : undefined))
 		.join("\n");
 }

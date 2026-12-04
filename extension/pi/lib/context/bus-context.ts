@@ -31,6 +31,8 @@ export interface BusContextDeps {
 	agentId(): string | undefined;
 	/** The tools a subagent may use on the bus, named in its block. */
 	subagentTools: readonly string[];
+	/** What only sessions of this harness need to know, between the identity and the guide of a main session's block. */
+	hostLines: readonly string[];
 }
 
 export function createBusContext(deps: BusContextDeps): BusContext {
@@ -51,7 +53,7 @@ export function createBusContext(deps: BusContextDeps): BusContext {
 		block() {
 			const id = identity.current();
 			if (!id) return undefined;
-			return deps.isSub() ? subagentBlock(id, deps.agentId() ?? "<id>", deps.subagentTools) : mainBlock(id, guide.text());
+			return deps.isSub() ? subagentBlock(id, deps.agentId() ?? "<id>", deps.subagentTools) : mainBlock(id, guide.text(), deps.hostLines);
 		},
 		who() {
 			const id = identity.current();

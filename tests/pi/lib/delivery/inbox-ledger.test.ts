@@ -1,28 +1,29 @@
 /** The inbox ledger: delivery state and acks of one connection start (`client.md` §3.3–§3.5). */
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { Entry, EntryType } from "../../../../extension/pi/lib/bus/entry.ts";
-import type { Mechanism, SessionPhase } from "../../../../extension/pi/lib/delivery/delivery-class.ts";
+import type { DeliveryClass } from "../../../../extension/pi/lib/bus/entry.ts";
+import type { SessionPhase } from "../../../../extension/pi/lib/delivery/delivery-class.ts";
 import { createInboxLedger, type InboxLedger } from "../../../../extension/pi/lib/delivery/inbox-ledger.ts";
 import type { BusMessage } from "../../../../extension/pi/lib/render/details.ts";
 import { entry } from "../../../fakes.ts";
 
-/** A ledger whose phase can change, recording every message it hands over (with its mechanism), every ack and warning. */
+/** A ledger whose phase can change, recording every message it hands over (with its class), every ack and warning. */
 function ledger(initial: SessionPhase = "interactive-idle") {
-	const messages: { message: BusMessage; mechanism: Mechanism }[] = [];
+	const messages: { message: BusMessage; cls: DeliveryClass }[] = [];
 	const acks: number[] = [];
 	const warnings: string[] = [];
 	const state = { phase: initial, fail: false };
 	const it = createInboxLedger({
 		phase: () => state.phase,
-		handOver: (message, mechanism) => {
-			if (state.fail) throw new Error("omp refused the message");
-			messages.push({ message, mechanism });
+		handOver: (message, cls) => {
+			if (state.fail) throw new Error("the host refused the message");
+			messages.push({ message, cls });
 		},
 		ack: async upTo => void acks.push(upTo),
 		warn: message => void warnings.push(message),
 	});
 	const handed = () => messages.flatMap(m => m.message.details.entryIds);
-	const notices = () => messages.map(m => [m.message.details.entryIds, m.mechanism.deliverAs]);
+	const notices = () => messages.map(m => [m.message.details.entryIds, m.cls]);
 	return { it, messages, handed, notices, acks, state, warnings };
 }
 
@@ -87,7 +88,7 @@ describe("the inbox ledger: ids arrive ascending and are acked once consumed in 
 		expect(acks).toEqual([3]);
 	});
 
-	test("a reconnect replays the unacked ids: omp gets each once and the ack moves once", () => {
+	test("a reconnect replays the unacked ids: the host gets each once and the ack moves once", () => {
 		const { it, acks, handed } = ledger();
 		stream(it, 1, 2);
 		it.consumed([1]);
@@ -144,7 +145,7 @@ describe("the inbox ledger: claims of a forwarded bus_wait", () => {
 		expect(acks).toEqual([1, 2]);
 	});
 
-	test("a replayed id omp got is not acked on arrival; a claimed one waits for the older ids", () => {
+	test("a replayed id the host got is not acked on arrival; a claimed one waits for the older ids", () => {
 		const { it, acks, handed } = ledger();
 		stream(it, 1);
 		it.claimFromServer([entry(2)]);
@@ -157,7 +158,7 @@ describe("the inbox ledger: claims of a forwarded bus_wait", () => {
 });
 
 describe("the inbox ledger: waiting bus_wait calls", () => {
-	test("a waiter gets the next entry; omp does not, and it counts as consumed", async () => {
+	test("a waiter gets the next entry; the host does not, and it counts as consumed", async () => {
 		const { it, handed, acks } = ledger();
 		const wait = it.awaitEntry({}, 1000);
 		stream(it, 1);
@@ -187,7 +188,7 @@ describe("the inbox ledger: waiting bus_wait calls", () => {
 		expect(handed()).toEqual([2]);
 	});
 
-	test("a wait that runs out returns [] and the entry after it goes to omp", async () => {
+	test("a wait that runs out returns [] and the entry after it goes to the host", async () => {
 		const { it, handed, acks } = ledger();
 		expect(await it.awaitEntry({}, 1)).toEqual([]);
 		stream(it, 1);
@@ -208,7 +209,7 @@ describe("the inbox ledger: waiting bus_wait calls", () => {
 		expect(await it.awaitEntry({}, 60_000, aborted.signal)).toEqual([]);
 	});
 
-	test("an entry already handed to omp is never returned, not even when a reconnect replays it", async () => {
+	test("an entry already handed to the host is never returned, not even when a reconnect replays it", async () => {
 		const { it, handed } = ledger();
 		stream(it, 1);
 		const wait = it.awaitEntry({}, 1);
@@ -217,7 +218,7 @@ describe("the inbox ledger: waiting bus_wait calls", () => {
 		expect(handed()).toEqual([1]);
 	});
 
-	test("an entry a waiter took counts as handed over, so a replay does not reach omp", async () => {
+	test("an entry a waiter took counts as handed over, so a replay does not reach the host", async () => {
 		const { it, handed } = ledger();
 		const wait = it.awaitEntry({}, 1000);
 		stream(it, 1);
@@ -232,12 +233,12 @@ describe("the inbox ledger: blackboard notices", () => {
 	beforeEach(() => jest.useFakeTimers());
 	afterEach(() => jest.useRealTimers());
 
-	test("while busy, 3 posts to one thread within the window become one aside with 3 entryIds, acked together", () => {
+	test("while busy, 3 posts to one thread within the window become one notice with 3 entryIds, acked together", () => {
 		const { it, messages, notices, acks } = ledger("interactive-busy");
 		for (const id of [1, 2, 3]) it.deliver(post(id));
 		expect(notices()).toEqual([]);
 		jest.advanceTimersByTime(1500);
-		expect(notices()).toEqual([[[1, 2, 3], "aside"]]);
+		expect(notices()).toEqual([[[1, 2, 3], "queue"]]);
 		expect(messages[0].message.content.match(/<agent-bus-entry /g)?.length).toBe(3);
 		it.consumed(messages[0].message.details.entryIds);
 		expect(acks).toEqual([3]);
@@ -249,41 +250,41 @@ describe("the inbox ledger: blackboard notices", () => {
 		it.deliver(post(2, 8));
 		jest.advanceTimersByTime(1500);
 		expect(notices()).toEqual([
-			[[1], "aside"],
-			[[2], "aside"],
+			[[1], "queue"],
+			[[2], "queue"],
 		]);
 	});
 
 	test("an idle session gets a post at once, as a notice", () => {
 		const { it, messages, notices } = ledger("interactive-idle");
 		it.deliver(post(1, 7, { body: Array.from({ length: 50 }, () => "x").join("\n") }));
-		expect(notices()).toEqual([[[1], "aside"]]);
+		expect(notices()).toEqual([[[1], "queue"]]);
 		expect(messages[0].message.content).toContain("30 more lines left out.");
 	});
 
-	test("a critical post is never held and steers in full", () => {
+	test("a critical post is never held and is handed over in full", () => {
 		const { it, messages, notices } = ledger("interactive-busy");
 		const body = Array.from({ length: 50 }, () => "x").join("\n");
 		it.deliver(post(1, 7, { critical: true, class: "interrupt", body }));
-		expect(notices()).toEqual([[[1], "steer"]]);
+		expect(notices()).toEqual([[[1], "interrupt"]]);
 		expect(messages[0].message.content).toContain(body);
 	});
 
-	test("a lifecycle notice of class deferred is delivered on the next turn, not held", () => {
+	test("a lifecycle notice of class deferred is handed over as deferred, not held", () => {
 		const { it, notices } = ledger("interactive-busy");
 		it.deliver(entry(1, { type: "thread_removed", threadId: 7, class: "deferred", body: undefined }));
-		expect(notices()).toEqual([[[1], "nextTurn"]]);
+		expect(notices()).toEqual([[[1], "deferred"]]);
 	});
 
 	test("a new entry type needs no client change: it is delivered by its class and acked once consumed", () => {
 		const { it, notices, acks } = ledger("interactive-idle");
 		it.deliver(entry(1, { type: "space_renamed" as string as EntryType, class: "deferred", body: "demo is now prod" }));
-		expect(notices()).toEqual([[[1], "nextTurn"]]);
+		expect(notices()).toEqual([[[1], "deferred"]]);
 		it.consumed([1]);
 		expect(acks).toEqual([1]);
 	});
 
-	test("held entries are returned at once by takeHeld, consumed, and never handed to omp afterwards", () => {
+	test("held entries are returned at once by takeHeld, consumed, and never handed to the host afterwards", () => {
 		const { it, notices, acks } = ledger("interactive-busy");
 		it.deliver(post(1, 7));
 		it.deliver(post(2, 8));
@@ -299,11 +300,11 @@ describe("the inbox ledger: blackboard notices", () => {
 		state.phase = "interactive-idle";
 		it.deliver(post(2));
 		it.deliver(post(3, 8));
-		expect(notices()).toEqual([[[3], "aside"]]);
+		expect(notices()).toEqual([[[3], "queue"]]);
 		jest.advanceTimersByTime(1500);
 		expect(notices()).toEqual([
-			[[3], "aside"],
-			[[1, 2], "aside"],
+			[[3], "queue"],
+			[[1, 2], "queue"],
 		]);
 	});
 
@@ -327,11 +328,53 @@ describe("the inbox ledger: blackboard notices", () => {
 		expect(acks).toEqual([]);
 	});
 
-	test("a notice omp refuses is warned, not thrown from the timer", () => {
+	test("a notice the host refuses is warned, not thrown from the timer", () => {
 		const { it, state, warnings } = ledger("interactive-busy");
 		it.deliver(post(1));
 		state.fail = true;
 		jest.advanceTimersByTime(1500);
-		expect(warnings).toEqual(["omp refused the message"]);
+		expect(warnings).toEqual(["the host refused the message"]);
+	});
+});
+
+describe("the inbox ledger: host seams (`specs/pi-adapter/analysis.md` §3.4, §4.6)", () => {
+	/** A ledger with the host options, recording the classes it hands over and its acks. */
+	function hostLedger(options: { endWaitOnHandOver?: boolean; unseen?: (entry: Entry) => boolean }) {
+		const handed: [number[], DeliveryClass][] = [];
+		const acks: number[] = [];
+		const it = createInboxLedger({
+			phase: () => "interactive-busy",
+			handOver: (message, cls) => void handed.push([message.details.entryIds, cls]),
+			ack: async upTo => void acks.push(upTo),
+			warn: () => {},
+			...options,
+		});
+		return { it, handed, acks };
+	}
+
+	test("without an interruptible tool, another entry handed over ends the wait with [] and is still handed over", async () => {
+		const { it, handed } = hostLedger({ endWaitOnHandOver: true });
+		const wait = it.awaitEntry({ from: "lead" }, 60_000);
+		it.deliver(entry(1, { from: "worker-2" }));
+		expect(await wait).toEqual([]);
+		expect(handed).toEqual([[[1], "queue"]]);
+	});
+
+	test("a deferred entry does not end the wait", async () => {
+		const { it } = hostLedger({ endWaitOnHandOver: true });
+		const wait = it.awaitEntry({ from: "lead" }, 60_000);
+		it.deliver(entry(1, { from: "worker-2", type: "topic_closed", topic: "dev", class: "deferred", body: undefined }));
+		it.deliver(entry(2));
+		expect((await wait).map(e => e.id)).toEqual([2]);
+	});
+
+	test("an entry the host marks unseen is acked without being handed over", () => {
+		const { it, handed, acks } = hostLedger({ unseen: e => e.id === 1 });
+		it.deliver(entry(1));
+		it.deliver(entry(2));
+		expect(handed).toEqual([[[2], "queue"]]);
+		expect(acks).toEqual([1]);
+		it.consumed([2]);
+		expect(acks).toEqual([1, 2]);
 	});
 });

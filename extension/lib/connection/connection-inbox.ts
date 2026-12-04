@@ -12,6 +12,7 @@ import { NOT_LOGGED_IN } from "../../pi/lib/bus/errors.ts";
 import { createAcker } from "../../pi/lib/delivery/acker.ts";
 import type { BusEvents } from "../../pi/lib/delivery/bus-events.ts";
 import { phaseOf } from "../../pi/lib/delivery/delivery-class.ts";
+import { mechanismFor } from "../delivery/delivery-class.ts";
 import { createInboxLedger, type InboxLedger } from "../../pi/lib/delivery/inbox-ledger.ts";
 import type { InboxLoopOptions } from "../../pi/lib/delivery/inbox-loop.ts";
 import { createInboxRunner } from "../../pi/lib/delivery/inbox-runner.ts";
@@ -80,7 +81,8 @@ function ledgerFactory(deps: ConnectionInboxDeps, getActive: () => ActiveCredent
 	return () =>
 		createInboxLedger({
 			phase: () => phaseOf(view.mode, view.isIdle()),
-			handOver: (message, mechanism) => {
+			handOver: (message, cls, phase) => {
+				const mechanism = mechanismFor(cls, phase);
 				pi.sendMessage(message, mechanism);
 				unread.add(message.details.entries);
 				for (const entry of message.details.entries) deps.events?.entry(entry, mechanism.deliverAs);
