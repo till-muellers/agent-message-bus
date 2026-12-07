@@ -13,8 +13,8 @@ import (
 
 func TestRegistryHasAllToolsSortedAndUnique(t *testing.T) {
 	ts := New(Deps{}).list
-	if len(ts) != 34 {
-		t.Fatalf("got %d tools, want 34", len(ts))
+	if len(ts) != 35 {
+		t.Fatalf("got %d tools, want 35", len(ts))
 	}
 	names := make([]string, len(ts))
 	seen := map[string]bool{}

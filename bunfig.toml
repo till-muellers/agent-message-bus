@@ -1,3 +1,8 @@
+[install]
+# The pi package (extension/pi/) is a workspace; its devDependencies land in the root node_modules,
+# so the tests under tests/pi/ resolve them like the omp package's.
+linker = "hoisted"
+
 [test]
 # The GUI (gui/) has its own package and runs its own tests.
 root = "tests"

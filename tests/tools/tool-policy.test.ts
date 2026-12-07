@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { RemoteTool } from "../../extension/lib/bus/client.ts";
+import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
 import { SPAWN_TOOL } from "../../extension/lib/spawn/spawn-tool.ts";
 import { policyOf, presentationOf, selectTools, subagentTools, TOOL_POLICY, type ToolPolicy } from "../../extension/lib/tools/tool-policy.ts";
 
@@ -26,6 +26,7 @@ const PRESENTATION: [string, ToolPolicy["loadMode"], Tier][] = [
 	["bus_list_spaces", "discoverable", "read"],
 	["bus_list_participants", "discoverable", "read"],
 	["bus_list_topics", "discoverable", "read"],
+	["bus_list_topic_subscribers", "discoverable", "read"],
 	["bus_create_topic", "discoverable", "write"],
 	["bus_subscribe_topic", "discoverable", "write"],
 	["bus_unsubscribe_topic", "discoverable", "write"],

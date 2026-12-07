@@ -4,7 +4,7 @@
  */
 import type { CommandResult } from "../shared/command.ts";
 import type { CredentialStore } from "../session/stored-credentials.ts";
-import type { Runner } from "../process/runner.ts";
+import type { Runner } from "../../pi/lib/process/runner.ts";
 
 /** Runs `<binary> <args>` and returns stdout; a non-zero exit is an error. */
 export type ServerCli = (args: string[]) => Promise<string>;

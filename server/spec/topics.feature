@@ -3,7 +3,7 @@ Feature: Topics
   I want to open, subscribe to, publish on and close named topics
   So that a message reaches exactly the agents interested in a subject
 
-  # Tools: bus_list_topics, bus_create_topic, bus_send_topic,
+  # Tools: bus_list_topics, bus_list_topic_subscribers, bus_create_topic, bus_send_topic,
   # bus_subscribe_topic, bus_unsubscribe_topic, bus_close_topic.
   # Every space has the built-in topic "all", opened by the space creator together
   # with the space. It reaches every participant and is never subscribed, closed
@@ -49,6 +49,73 @@ Feature: Topics
       Then "ann" receives no inbox entry
       And "bob" receives no inbox entry
       And "lead" receives no inbox entry
+
+  Rule: Listing a topic's subscribers
+
+    # bus_list_topic_subscribers answers "who is in this topic": the topic's current
+    # subscribers, the caller included when subscribed, in the order of
+    # bus_list_participants (admins, leaders, members, each by name) and with the same
+    # presence fields. It shows no history: who received which message is not kept.
+
+    Scenario: Any participant lists a topic's subscribers with their presence
+      Given member "ann" created topic "dev" in space "demo"
+      And leader "lead" subscribed to topic "dev" in space "demo"
+      And member "ann" opened the inbox stream
+      When member "bob" lists the subscribers of topic "dev" in space "demo"
+      Then the call returns these subscribers in order:
+        | name | role   | connected | offlineSince                   |
+        | lead | leader | false     | when its last connection ended |
+        | ann  | member | true      | absent                         |
+
+    Scenario: The caller is listed when subscribed
+      Given member "ann" created topic "dev" in space "demo"
+      And member "bob" subscribed to topic "dev" in space "demo"
+      When member "ann" lists the subscribers of topic "dev" in space "demo"
+      Then the call lists the subscribers "ann", "bob"
+
+    Scenario: Unsubscribed participants are not listed
+      Given member "ann" created topic "dev" in space "demo"
+      And member "bob" subscribed to topic "dev" in space "demo"
+      And member "ann" unsubscribed from topic "dev" in space "demo"
+      When member "ann" lists the subscribers of topic "dev" in space "demo"
+      Then the call lists the subscribers "bob"
+
+    Scenario: A topic without subscribers lists nobody
+      Given member "ann" created topic "dev" in space "demo"
+      And member "ann" unsubscribed from topic "dev" in space "demo"
+      When member "bob" lists the subscribers of topic "dev" in space "demo"
+      Then the call returns []
+
+    Scenario: The "all" topic lists every participant
+      Given the admin joined space "demo"
+      When member "ann" lists the subscribers of topic "all" in space "demo"
+      Then the call lists the subscribers "admin", "lead", "ann", "bob"
+
+    Scenario: An admin that has not joined may list subscribers and is not one of them
+      Given member "ann" created topic "dev" in space "demo"
+      When the admin lists the subscribers of topic "all" in space "demo"
+      Then the call lists the subscribers "lead", "ann", "bob"
+      When the admin lists the subscribers of topic "dev" in space "demo"
+      Then the call lists the subscribers "ann"
+
+    Scenario Outline: Unknown or closed topics have no subscribers to list
+      Given member "ann" created topic "dev" in space "demo"
+      And member "ann" closed topic "dev" in space "demo"
+      When member "bob" lists the subscribers of topic "<topic>" in space "demo"
+      Then the call fails with not_found "topic <topic> not found in space demo"
+
+      Examples:
+        | topic |
+        | nope  |
+        | dev   |
+
+    Scenario: Listing subscribers has no side effects
+      Given member "ann" created topic "dev" in space "demo"
+      When member "bob" lists the subscribers of topic "dev" in space "demo"
+      Then "ann" receives no inbox entry
+      And "bob" receives no inbox entry
+      And "lead" receives no inbox entry
+      And member "bob" is not subscribed to topic "dev" in space "demo"
 
   Rule: Creating topics
 
@@ -351,13 +418,14 @@ Feature: Topics
       Then the call fails with not_found "space nope not found"
 
       Examples:
-        | action                        |
-        | lists the topics              |
-        | creates topic "dev"           |
-        | sends "x" to topic "all"      |
-        | subscribes to topic "dev"     |
-        | unsubscribes from topic "dev" |
-        | closes topic "dev"            |
+        | action                               |
+        | lists the topics                     |
+        | lists the subscribers of topic "all" |
+        | creates topic "dev"                  |
+        | sends "x" to topic "all"             |
+        | subscribes to topic "dev"            |
+        | unsubscribes from topic "dev"        |
+        | closes topic "dev"                   |
 
     Scenario Outline: A leader who is not a participant cannot use topics
       Given the admin minted leader "lead2"
@@ -365,10 +433,11 @@ Feature: Topics
       Then the call fails with forbidden "not a participant of space demo"
 
       Examples:
-        | action                        |
-        | lists the topics              |
-        | creates topic "dev"           |
-        | sends "x" to topic "all"      |
-        | subscribes to topic "dev"     |
-        | unsubscribes from topic "dev" |
-        | closes topic "dev"            |
+        | action                               |
+        | lists the topics                     |
+        | lists the subscribers of topic "all" |
+        | creates topic "dev"                  |
+        | sends "x" to topic "all"             |
+        | subscribes to topic "dev"            |
+        | unsubscribes from topic "dev"        |
+        | closes topic "dev"                   |

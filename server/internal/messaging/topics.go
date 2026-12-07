@@ -87,13 +87,10 @@ func (s *Service) SendTopic(ctx context.Context, p auth.Principal, space, topic,
 }
 
 func (s *Service) topicRecipients(ctx context.Context, tx db.DBTX, m spaces.Membership, t topicRow) ([]int64, error) {
-	if t.name != allTopic {
-		return subscriberIDs(ctx, tx, t.id, m.AgentID)
-	}
-	if !m.Leads() {
+	if t.name == allTopic && !m.Leads() {
 		return nil, apperr.New(apperr.Forbidden, "only leaders may send to all")
 	}
-	ids, err := s.spaces.ParticipantIDs(ctx, tx, m.SpaceID)
+	ids, err := s.subscribersOf(ctx, tx, m, t)
 	if err != nil {
 		return nil, err
 	}
@@ -149,10 +146,11 @@ func (s *Service) CloseTopic(ctx context.Context, p auth.Principal, space, topic
 		if t.createdBy != m.AgentID && !m.Leads() {
 			return nil, apperr.New(apperr.Forbidden, "only the creator or a leader may close topic %s", topic)
 		}
-		recipients, err := subscriberIDs(ctx, tx, t.id, m.AgentID)
+		subscribers, err := subscriberIDs(ctx, tx, t.id)
 		if err != nil {
 			return nil, err
 		}
+		recipients := without(subscribers, m.AgentID)
 		if err := closeTopic(ctx, tx, t.id, db.Timestamp(s.now())); err != nil {
 			return nil, err
 		}

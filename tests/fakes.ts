@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, MessageRenderer } from "@oh-my-pi/pi-coding-agent";
 import { type BusExtensionOptions, createBusExtension } from "../extension/index.ts";
-import type { FetchLike, RemoteTool } from "../extension/lib/bus/client.ts";
+import type { FetchLike, RemoteTool } from "../extension/pi/lib/bus/client.ts";
 import type { CredentialStore, StoredCredentials } from "../extension/lib/session/stored-credentials.ts";
-import type { Entry } from "../extension/lib/bus/entry.ts";
-import type { JsonSchema, Zod } from "../extension/lib/bus/schema.ts";
+import type { Entry } from "../extension/pi/lib/bus/entry.ts";
+import type { Zod } from "../extension/lib/bus/schema.ts";
+import type { JsonSchema } from "../extension/pi/lib/bus/json-schema.ts";
 
 /**
  * Recording stand-in for `pi.zod` (no zod package in this repo): nodes keep enough state to rebuild JSON schema.

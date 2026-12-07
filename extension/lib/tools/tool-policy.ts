@@ -5,8 +5,8 @@
  * reads a thread. The messaging and blackboard core are top-level (`essential`), the rest is found through tool search;
  * reads, sends, posts and thread creation need `read` approval, management `write`, starting a worker `exec`.
  */
-import type { RemoteTool } from "../bus/client.ts";
-import type { SendKind } from "../render/outgoing-card.ts";
+import type { RemoteTool } from "../../pi/lib/bus/client.ts";
+import type { SendKind } from "../../pi/lib/render/send-receipt.ts";
 
 /** omp's `ToolLoadMode` and the decision values of its `ToolApproval` (`pi-agent-core` types). */
 export interface Presentation {
@@ -52,6 +52,7 @@ export const TOOL_POLICY: Readonly<Record<string, ToolPolicy | Withheld>> = {
 	bus_list_spaces: discoverable("read"),
 	bus_list_participants: discoverable("read"),
 	bus_list_topics: discoverable("read"),
+	bus_list_topic_subscribers: discoverable("read"),
 	bus_inbox_read: discoverable("read"),
 	bus_inbox_ack: "withheld",
 	bus_list_admins: discoverable("read"),

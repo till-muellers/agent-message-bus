@@ -37,8 +37,9 @@ PO decisions applied (2026-10-26): PO-1 one log line per GUI change; PO-2 tiers 
 | 6b | 32 | `bus_revoke_admin` |
 | 8 | 33 | `bus_space_overview` |
 | 9 | 34 | `bus_wait` |
+| ws3 | 35 | `bus_list_topic_subscribers` |
 
-Final: **34 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is extension-local; it appears only in the TOOLS.md "omp extension" section (slice 3). Each slice sets the absolute count in `tools/registry_test.go:11`, `rpc/handler_test.go:159`, `spec/transports.feature:54-57,191`, `spec/README.md:21`, `server/README.md:69`. (REVIEW plans 32 at slice 6; the split into 6a/6b passes through 31.)
+Final: **35 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is extension-local; it appears only in the TOOLS.md "omp extension" section (slice 3). Each slice sets the absolute count in `tools/registry_test.go:11`, `rpc/handler_test.go:159`, `spec/transports.feature:54-57,191`, `spec/README.md:21`, `server/README.md:69`, `README.md:9`. (REVIEW plans 32 at slice 6; the split into 6a/6b passes through 31.)
 
 ---
 
@@ -81,7 +82,7 @@ Final: **34 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is
  "recentThreads": [{"id": 1, "blackboard": "plan", "title": "design", "createdBy": "lead",
                     "posts": 1, "lastPostAt": "2026-…Z", "subscribed": false}]}
 ```
-  `you.role` ∈ `admin|leader|member|null` (null = unjoined admin); participants admins → leaders → members, each by name; topics open only, `all` first; `recentThreads` ≤ 10 across all boards, latest post first; empty lists `[]`. From slice 12 participants carry `connected` (§3.4).
+  `you.role` ∈ `admin|leader|member|null` (null = unjoined admin); participants admins → leaders → members, each by name; topics open only, `all` first; `recentThreads` ≤ 10 across all boards, latest post first; empty lists `[]`. From slice 12 participants carry `connected`, from 3jq.27 `offlineSince` when not connected (§3.4).
 - Errors: `invalid "space is required"`; `not_found "space nope not found"`; `forbidden "token is not valid for space beta"`; `forbidden "not a participant of space demo"`.
 
 ### 2.5 `bus_wait` [9] — Fixed (`mail/bus-wait.feature`)
@@ -95,17 +96,25 @@ Final: **34 server tools** (PO-3: no `bus_cancel_invite`). `bus_spawn_worker` is
 - Errors: `invalid "timeoutSeconds must be 1..300"`.
 - The omp extension registers a local shadow with the same name and schema (`omp-parity/omp-tools.feature:129-188`); it should copy the schema from `GET /v1/tools`.
 
+### 2.6 `bus_list_topic_subscribers` [ws3] — Fixed (`server/spec/topics.feature`, rule "Listing a topic's subscribers")
+
+- Group `Direct messages & topics`. Access: `Participants and admins; no side effects.`
+- Args: `{"space": string, "topic": string}` required.
+- Result: `[{"name", "role", "connected", "offlineSince"?}]`, the shape and order of `bus_list_participants` (§3.2, §3.4): the topic's current subscribers, the caller included when subscribed; `all` lists every participant (an admin that has not joined is none); `[]` when nobody is subscribed. No history.
+- Errors: `invalid "space is required"` / `"topic is required"`; `not_found "space nope not found"`; `forbidden "token is not valid for space beta"`; `forbidden "not a participant of space demo"`; `not_found "topic dev not found in space demo"` for an unknown or closed topic.
+- Additive; the extension only lists it in its tool policy (`discoverable`, `read`), so no protocol bump.
+
 ---
 
 ## 3. Changed tools
 
 ### 3.1 Description and access (all tools) [3, then 4c/4d/6a]
 
-`Tool.Access` is a separate field; descriptions open with the purpose and contain the access sentence; TOOLS.md "Access" column = `Tool.Access` (`tool-descriptions.feature:13-19`). Pitfall sentences per `tool-descriptions.feature:31-50`; critical property: **"Leaders and admins only. omp recipients are interrupted (steer); other clients see critical: true."** (from 4c; slice 3 interim: "Leaders only. omp recipients are interrupted (steer); other clients see critical: true.").
+`Tool.Access` is a separate field; descriptions open with the purpose and contain the access sentence; TOOLS.md "Access" column = `Tool.Access` (`server/spec/tool-descriptions.feature`, rule "Descriptions open with the purpose; the access rule follows"). Pitfall topics per `tool-descriptions.feature` (wording is free and not pinned by tests); the `critical` property names the leaders and admins and the omp interruption.
 
-Descriptions state only shipped behaviour. Slice 3 shipped interim texts; each later slice added its clause when its behaviour shipped. The last one, `bus_inbox_ack`: "acknowledging everything lets the next mail notify again", shipped with 13b.
+Descriptions state only shipped behaviour.
 
-Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature:64-69`); the rest [AD-13].
+Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature`, rule "Access lines name admins where they have leader rights"); the rest [AD-13].
 
 | Tool | Slice 3 (no admin authority yet) | Final (from 4c/4d/6a) |
 |---|---|---|
@@ -114,7 +123,7 @@ Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature:64-6
 | `bus_list_admins` | — | Admins only; no side effects. |
 | `bus_whoami` | Any token; no side effects. | Any token; no side effects. |
 | `bus_list_spaces` | Leaders see all spaces, members only their own; no side effects. | Leaders and admins see all spaces, members only their own; no side effects. |
-| `bus_list_participants`, `bus_list_topics`, `bus_list_blackboards`, `bus_list_threads`, `bus_read_thread` | Participants only; no side effects. | Participants and admins; no side effects. |
+| `bus_list_participants`, `bus_list_topics`, `bus_list_topic_subscribers`, `bus_list_blackboards`, `bus_list_threads`, `bus_read_thread` | Participants only; no side effects. | Participants and admins; no side effects. |
 | `bus_space_overview` ✔ | — | Participants and admins; no side effects. |
 | `bus_create_space`, `bus_join_space` | Leaders only. | Leaders and admins. |
 | `bus_leave_space` | Participants only. | Participants. |
@@ -130,13 +139,13 @@ Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature:64-6
 | `bus_inbox_read` ✔, `bus_inbox_ack`, `bus_wait` ✔ | Leaders and members. | Leaders, members and admins. |
 | `bus_spawn_worker` ✔ (TOOLS.md only) | Leaders of the space. | Leaders of the space and admins. |
 
-`bus_spawn_worker` TOOLS.md entry (slice 3, `tool-descriptions.feature:22-23,73-79`): description starts "Starts a worker agent"; args `space` ("Space name."), `name` ("Member agent name, matching ^[a-z0-9][a-z0-9_-]{0,62}$."), `task` ("Task for the worker, delivered as a direct message from you, 1..65536 bytes: goal, done criteria and where to report.", from slice 7), `cwd`; result `{name, space, launcher}`.
+`bus_spawn_worker` TOOLS.md entry (slice 3; `tool-descriptions.feature`, scenario "The extension's spawn tool follows the same shape" and rule "The extension's own tool is documented like the server's"): the description opens with "Starts a worker agent"; args `space` (an existing space, without the name rule), `name` (states the name rule), `task` (delivered as a direct message from the caller, 1..65536 bytes; from slice 7), `cwd`; result `{name, space, launcher}`. The texts live in `extension/lib/spawn/spawn-tool.ts` and `server/internal/tools/ledger_tail.md.tmpl`.
 
 ### 3.2 Identity and listing [4a, 4d]
 
 - `bus_whoami` → `{"kind": "admin"|"leader"|"member", "name": "<agent>", "space"?: "<member's space>", "spaces": [{"name", "role": "admin"|"leader"|"member"}]}`. From 4a the admin has a name (`"admin"` or minted); from 4d its joined spaces are listed with role `admin`.
 - `bus_list_spaces` → `[{"name", "leaders": [..], "admins": [..], "members": n, "joined": bool}]` [4d]; `members` counts role `member` only; `admins` = joined admins.
-- `bus_list_participants` → `[{"name", "role"}]`, order admins, leaders, members, each by name [4d]; `+ "connected": bool` [12].
+- `bus_list_participants` → `[{"name", "role"}]`, order admins, leaders, members, each by name [4d]; `+ "connected": bool` [12]; `+ "offlineSince"` when not connected (§3.4) [3jq.27].
 
 ### 3.3 Invites [2, 7]
 
@@ -150,20 +159,23 @@ Access sentences. Spec-verbatim rows marked ✔ (`tool-descriptions.feature:64-6
 - `bus_add_post` → `{"postId": 7, "receipts": [...]}` (subscribers except the author).
 - `live` = recipient holds its stream slot or is blocked in a server `bus_wait` right after commit; else `queued`. Delivery is exactly-once either way.
 - `bus_list_participants` and overview participants: `"connected": bool`, per agent across spaces.
+- `bus_list_participants`, overview participants and the GUI state (§10.2) [3jq.27]: `"offlineSince": "<RFC 3339>"` on every participant that is not connected, absent on connected ones. It is when the agent's last inbox stream or server `bus_wait` ended, kept in memory only: an agent not connected since the server started gets the server's start time. MCP and RPC clients that never stream or wait always show it. Additive; the extension does not read it, so no protocol bump.
 
 ---
 
 ## 4. Inbox entry and stream
 
-One `Entry` shape everywhere: SSE `event: inbox` data, `bus_inbox_read` element, `bus_wait` element, `GET /web/api/inbox` element, MCP inbox resource (`inbox/entry.go:15-30`). One field is added by slice D1: `class`.
+One `Entry` shape everywhere: SSE `event: inbox` data, `bus_inbox_read` element, `bus_wait` element, `GET /web/api/inbox` element, MCP inbox resource (`inbox/entry.go`). Slice D1 added `class`; protocol 3 adds `postId`.
 
 ```json
 {"id": 12, "space": "demo", "type": "direct_message", "from": "lead", "critical": false,
  "class": "queue",
- "topic": "build", "blackboard": "plan", "threadId": 3, "threadTitle": "design",
+ "topic": "build", "blackboard": "plan", "threadId": 3, "threadTitle": "design", "postId": 27,
  "body": "…", "createdAt": "2026-10-26T10:00:00.123Z"}
 ```
-`topic`, `blackboard`, `threadId`, `threadTitle`, `body` are omitted when empty; `class` is **always present** (from D1). `type` ∈ `direct_message`, `topic_message`, `topic_closed`, `thread_post`, `thread_removed`, `blackboard_removed`. No new type.
+`topic`, `blackboard`, `threadId`, `threadTitle`, `postId`, `body` are omitted when empty; `class` is **always present** (from D1). `type` ∈ `direct_message`, `topic_message`, `topic_closed`, `thread_post`, `thread_removed`, `blackboard_removed`. No new type.
+
+- **`postId`** [3jq.2]: set on `thread_post` entries only. It is the id of the post the entry announces, the same number `bus_add_post` returns as `postId` and `bus_read_thread` lists as `posts[].id`, and unrelated to the entry `id` (the inbox counter). Stored in the column `inbox.post_id` (migration `0007_inbox_post_id`). Entries stored before that migration have no `postId`.
 
 ### 4.1 Delivery class [D1] — Fixed, PO-5 (`mail/delivery-class.feature`)
 
@@ -186,7 +198,7 @@ Server rule, decided in exactly one place (`server/internal/inbox/class.go`, `Cl
 - **Derived, not stored** [AD-15]: the class is a pure function of two stored columns (`type`, `critical`), so storing it would duplicate data that can drift; deriving needs no migration, and a policy change applies uniformly to the backlog and to every surface (SSE, `bus_inbox_read`, `bus_wait`, web) because all of them build entries through the same scan/insert path. Observably this is the spec's "assigns the class when it stores an entry" (`delivery-class.feature:39`): the mapping is fixed per release, and an entry's type and critical flag never change after insert. If a future entry ever needs a per-entry choice not expressible from stored columns, that slice adds a numbered migration and stores it.
 - **Extensibility**: a new entry type is added to `classByType` in `class.go`; a test enumerates every `Type` constant and fails if one has no class. Producers never set the class.
 - **Clients**: an unknown class value is treated as `queue` (`delivery-class.feature:94-97`). The field ships in the protocol-2 release, so the omp extension (minimum 2) never sees an entry without it. MCP/HTTP clients: informational; the guide tells agents to handle `interrupt` first.
-- **Critical vs class**: `critical` stays in the entry (MCP and other clients read it, `tool-descriptions.feature:53`); `class` is what a client acts on.
+- **Critical vs class**: `critical` stays in the entry (MCP and other clients read it; `tool-descriptions.feature`, scenario "The critical flag says who may set it and how omp recipients see it"); `class` is what a client acts on.
 
 ### 4.2 Entry notes and stream
 
@@ -208,16 +220,18 @@ Server rule, decided in exactly one place (`server/internal/inbox/class.go`, `Cl
 ```
 `task` is gone (breaking for clients that read it; the task arrives as the member's first inbox entry, §4). Errors unchanged: `unauthenticated "invalid or expired invite code"`, `conflict "agent x is a leader agent"` (code kept, nothing delivered).
 
+**Re-invite starts clean** (D4 q4, `membership.feature`): when the name already participates in the space, the accept transaction first deletes the member's tokens bound to that space, its inbox entries and its topic and thread subscriptions there, keeping the agent, its participant row and its blackboards; then it issues the new token and stores the task. After commit the member's streams and waits are woken, so the old token's stream ends and its calls fail with `401 unauthenticated "invalid token"`. Behaviour only, no wire change, no protocol bump. Leader re-mint (`bus_mint_leader`) stays additive.
+
 ---
 
 ## 6. `GET /healthz` and protocol versioning [7]
 
-- `GET /healthz`, no auth → `200`, `Content-Type: text/plain; charset=utf-8`, body `ok`, header **`Agent-Bus-Protocol: 2`**.
+- `GET /healthz`, no auth → `200`, `Content-Type: text/plain; charset=utf-8`, body `ok`, header **`Agent-Bus-Protocol: 3`**.
 - The value is an integer. A response without the header = legacy server (the extension reports it as `none`). [AD-1]
 - Header **`Agent-Bus-Instance: <id>`**: the random id the serving process drew when it took its data dir lock, also written as `instanceId` to `<datadir>/agent-message-bus.state.json`. The server CLI (`status`, `start`, `stop`, `rotate-token`) accepts a state file only when its `url` answers with that id, so it never acts on another process listening on the same url. Additive and not read by the extension: no protocol bump.
-- Source of truth: `server/internal/server/protocol.go` `const Protocol = 2`.
+- Source of truth: `server/internal/server/protocol.go` `const Protocol = 3`.
 - Bump policy: at most +1 per release, by the first slice after a release tag that adds or changes a contract the extension depends on (a tool it calls, a result field it reads, an entry it renders, an endpoint). Additive server changes the extension ignores do not bump. `protocol.go` keeps one comment line per value.
-- History: `2` = everything merged before the first release tag after slice 7 (`v0.2.0`; no tag was cut in between): invite task as direct message, accept without `task`, kind/role `admin`, `bus_list_spaces.admins`, entry field `class` (1–7, D1), and also `bus_wait` (9), `bus_space_overview` (8), the mail notice and `mail` hint (13a, 13b), receipts and `connected` (12) and `GET /v1/guide` + MCP `instructions` (11, merged before that tag). Next: `3` only for the first extension-facing contract change merged after that tag.
+- History: `3` = inbox entry field `postId` (§4; the extension renders it and shows a post without it when an older server leaves it out, so `MIN_SERVER_PROTOCOL` stays 2). `2` = everything merged before the first release tag after slice 7 (`v0.2.0`; no tag was cut in between): invite task as direct message, accept without `task`, kind/role `admin`, `bus_list_spaces.admins`, entry field `class` (1–7, D1), and also `bus_wait` (9), `bus_space_overview` (8), the mail notice and `mail` hint (13a, 13b), receipts and `connected` (12) and `GET /v1/guide` + MCP `instructions` (11, merged before that tag). Next: `4` only for the first extension-facing contract change merged after the tag that ships `3`.
 - The extension's minimum is its own constant (Arch-client). Old extension + new server needs no check (additive); the invite task then arrives via the old extension's inbox stream as a normal message.
 
 ---
@@ -299,7 +313,7 @@ Leader and member tokens may sign in with their normal reach. Sessions are in me
 ```
 No message bodies, never an invite code. `mayManage` as on the list row, for this space. `invites` only for leader-rights sessions (absent for members and non-leading participants); `id` from slice 10. Errors: unknown space 404; non-participant leader 403; no session 401.
 
-Clients decide on leader controls from `mayManage`, never from whether `invites` is present, and treat roles and agent kinds as open text (a newer server may send a role they do not know) [R15]. Web API only, not extension-facing: `Agent-Bus-Protocol` stays 2.
+Clients decide on leader controls from `mayManage`, never from whether `invites` is present, and treat roles and agent kinds as open text (a newer server may send a role they do not know) [R15]. Web API only, not extension-facing: no `Agent-Bus-Protocol` bump.
 
 | Read | Response |
 |---|---|

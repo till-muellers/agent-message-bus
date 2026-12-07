@@ -29,7 +29,7 @@ Feature: Transports
     Scenario: The server reports its protocol version
       When a client sends GET /healthz without an Authorization header
       Then the response status is 200 and the body is "ok"
-      And the response header "Agent-Bus-Protocol" is "2"
+      And the response header "Agent-Bus-Protocol" is "3"
 
   Rule: Bearer authentication on the web API
 
@@ -69,10 +69,10 @@ Feature: Transports
 
   Rule: Listing tools (GET /v1/tools)
 
-    Scenario: The list holds all 34 tools sorted by name
+    Scenario: The list holds all 35 tools sorted by name
       When the admin calls GET /v1/tools
       Then the response status is 200
-      And the response is a JSON array of 34 objects with "name", "description" and "inputSchema"
+      And the response is a JSON array of 35 objects with "name", "description" and "inputSchema"
       And the tools are sorted by name with no duplicate names
       And every tool has a non-empty description
       And the first tool's inputSchema has type "object"
@@ -233,7 +233,7 @@ Feature: Transports
 
     Scenario: The production registry over MCP
       When a client lists the MCP tools on the running bus
-      Then it gets the same 34 tools as GET /v1/tools, sorted by name
+      Then it gets the same 35 tools as GET /v1/tools, sorted by name
 
     Scenario: A successful tool call returns JSON text and structured content
       Given leader "lead" connected to /mcp with its token

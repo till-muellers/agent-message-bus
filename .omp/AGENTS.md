@@ -15,7 +15,8 @@ Conventions and working method for contributors and coding agents in this repo.
 |---|---|
 |`server/`|Go server. `main.go`, `cmd/tooldoc/`, `internal/`, `migrations/`, `spec/`.|
 |`extension/`|omp extension (TypeScript). `index.ts` wires `lib/<feature>/`; `lib/shared/` holds generic helpers no feature owns (command argument parsing and the `CommandResult` shape, the owner-only credential file store).|
-|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`, plus `test_*.py` (pytest) for `scripts/`.|
+|`extension/pi/`|pi package (`package.json` with a pi manifest only, a bun workspace of the root). `index.ts` wires `adapter/` (settings, tools, delivery for pi); `lib/<feature>/` holds the host-neutral modules (bus client, delivery, context block, envelopes), which import no harness SDK and which the omp extension imports by relative path.|
+|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`; `tests/pi/` mirrors `extension/pi/` (`adapter/`, `lib/<feature>/`, the fake pi in `fake-pi.ts`); plus `test_*.py` (pytest) for `scripts/`.|
 |`gui/`|Web GUI: `src/` (browser code), `tests/` (bun), `scripts/build.ts` (bundles into `server/internal/web/dist/`), `index.html` (shell template).|
 |`scripts/build.py`|Release build: builds the GUI (`--skip-gui` to skip), cross-compiles the server and writes `SHA256SUMS`.|
 |`scripts/release_version.py`|First step of `release.yml`: the tag is a SemVer version `v<MAJOR.MINOR.PATCH[-PRERELEASE]>` equal to the `package.json` version.|
@@ -37,7 +38,7 @@ Conventions and working method for contributors and coding agents in this repo.
   - `service.go`: business logic
   - `repository.go`: all SQL of the feature, as package functions over `db.DBTX` (no repository interfaces)
   - `*_test.go`: table-driven tests next to the code, real SQLite via `internal/platform/db/dbtest`
-- **Features own their tables.** Each feature writes only its own tables. Cross-feature effects go through hooks (`spaces.CreationHook`, `spaces.DepartureHook`, `spaces.RevocationHook`, passed together in the `spaces.Hooks` parameter object) and service methods, inside the caller's transaction: the feature that runs the operation opens it (`db.InTx`, or `inbox.InTx` when it produces inbox entries) and passes it on as `db.DBTX`. `internal/overview` is a read composition (the space overview and the web GUI state): it owns no table, resolves the caller once and reads only through the spaces, messaging, blackboards, invites and inbox services; only `internal/tools`, `internal/web` and the `internal/server` wiring import it. Rights rules live in `spaces.Membership` (`Leads`, `Joined`, `MaySeeInvites`); transports ask them, never re-implement them.
+- **Features own their tables.** Each feature writes only its own tables. Cross-feature effects go through hooks (`spaces.CreationHook`, `spaces.DepartureHook`, `spaces.RevocationHook`, passed together in the `spaces.Hooks` parameter object; `spaces.ReadmissionHook`, passed to `spaces.NewAdmitter`) and service methods, inside the caller's transaction: the feature that runs the operation opens it (`db.InTx`, or `inbox.InTx` when it produces inbox entries) and passes it on as `db.DBTX`. `internal/overview` is a read composition (the space overview and the web GUI state): it owns no table, resolves the caller once and reads only through the spaces, messaging, blackboards, invites and inbox services; only `internal/tools`, `internal/web` and the `internal/server` wiring import it. Rights rules live in `spaces.Membership` (`Leads`, `Joined`, `MaySeeInvites`); transports ask them, never re-implement them.
 - Transports are thin: `internal/tools` (the handler layer: one registry of `bus_*` tools), `internal/rpc`, `internal/mcpserver`, `internal/admin`, `internal/web` (the web GUI backend: embedded app, cookie sessions re-validated per request; served only on its own listener `AMB_WEB_ADDR`, never on the API listener); `internal/server` composes everything (`Build` returns the API and GUI handlers, `Routes`/`WebRoutes`, `Run` serves both listeners, `Serve` builds, opens the listeners, publishes the instance and runs).
 - `internal/guide`: the agent guide (`guide.md`, embedded, ≤ 4000 characters, the same for every token). It is served as the MCP `instructions`, as `GET /v1/guide` and as the TOOLS.md section "Working on the bus"; edit `guide.md`, then regenerate TOOLS.md.
 - `internal/domain/`: business rules shared by features (names, body and title limits).
@@ -51,7 +52,7 @@ Conventions and working method for contributors and coding agents in this repo.
 - Ask if requirements are unclear.
 - Map the specs on the codebase. Try to answer these questions:
 	- WHAT do I have to change or extend? Is this a new feature?
-	- Is there an EXTENSION SEAM meant for my task (e.g. `spaces.CreationHook`/`DepartureHook`/`RevocationHook` via `spaces.Hooks`, the tool registry, `inbox.InTx` with `inbox.Sender`)?
+	- Is there an EXTENSION SEAM meant for my task (e.g. `spaces.CreationHook`/`DepartureHook`/`RevocationHook` via `spaces.Hooks`, `spaces.ReadmissionHook`, the tool registry, `inbox.InTx` with `inbox.Sender`)?
 		- What pattern does it follow (strategy, hook, decorator, ...)?
 		- Was it really made for tasks like mine? Is there an alternative?
 		- Does it provide the required abstractions, or does it have to be expanded?
@@ -98,7 +99,7 @@ Conventions and working method for contributors and coding agents in this repo.
 - `hotfix/<name>`: branched from `main`; PR into `main`, tag the new patch version, PR `main` into `develop`.
 
 ### Versions
-SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
+SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus that exact string (`v0.5.0`, `v0.5.0-rc.1`). `extension/pi/package.json` carries the same version (`tests/pi/package.test.ts`), and every release also gets the pi package's package-root tag `pi-v<version>`: a commit holding only the tree of `extension/pi/` at the `main` merge commit tagged `v<version>` (steps in the root [README](../README.md#releasing)). pi 1.7.0 installs a git source as a whole repository and finds a package only at its root, so this tag is how pi users install it. Release from `develop` bumps MINOR (MAJOR for breaking changes; at MAJOR 0 anything may change on MINOR), a hotfix bumps PATCH. The wire `Protocol` integer is a separate number. Validation: [`scripts/release_version.py`](../scripts/release_version.py).
 
 ### CI
 - Local checks are the regular gate (see [Commands](#commands)). CI runs on Linux only; to reproduce a Linux-only failure locally: `wsl -e bash -lc "cd /mnt/d/repos/<worktree>/server && go test ./..."`.
@@ -133,7 +134,7 @@ SemVer 2.0.0. `package.json` `version` is the single source; the tag is `v` plus
 Facts that are not obvious from the code and that cost time to find out:
 
 **Server**
-- `agent-message-bus start` detaches the server and waits up to 10 s until `/healthz` answers with the instance id of the data dir's state file; on a timeout it prints the log tail and kills the server it spawned if that still holds the data dir and the state file names its pid. It is a no-op when a confirmed instance already serves that data dir, and fails after 10 s when the data dir's lock holder stays `state pending`; `stop` ends it.
+- `agent-message-bus start` detaches the server and waits up to 10 s until `/healthz` names the instance id of the data dir's state file in its `Agent-Bus-Instance` header (the body is always `ok`); on a timeout it prints the log tail and kills the server it spawned if that still holds the data dir and the state file names its pid. It is a no-op when a confirmed instance already serves that data dir, and fails after 10 s when the data dir's lock holder stays `state pending`; `stop` ends it.
 - Never run the server without `AMB_ADDR`, `AMB_WEB_ADDR` (or `off`), `AMB_DB_PATH=<temp>/x.db` and `AMB_ADMIN_TOKEN` (32..512 visible ASCII chars) in the same command line; `AMB_REQUIRE_EXPLICIT=1` in the shell's environment makes every command refuse, touching nothing, when one is missing. The log is written next to the db.
 - The instance admin token authenticates as the bootstrap admin agent `admin` (kind admin), created on the first start; `bus_whoami` with it returns name `admin`. A dev DB that holds a leader or member named `admin` refuses to start: delete it.
 - The HTTP API is `POST /v1/tools/<name>` with the JSON args as the body and `Authorization: Bearer <token>`. The result comes back as `{"result": …}`. RPC results may carry `"mail": {"waiting", "critical", "spaces"}`: once, on the first result after new mail reached an empty mailbox (or a critical entry arrived); `bus_inbox_read`, `bus_wait` or the SSE stream returning the entry counts as told, and a full `bus_inbox_ack` lets the next mail notify again. Strict parsers must allow the extra key.
@@ -143,6 +144,10 @@ Facts that are not obvious from the code and that cost time to find out:
 - Started inside this repo (or one of its worktrees), omp loads the working tree's extension by itself: `.omp/extensions/agent-bus.ts` re-exports `extension/index.ts`. Keep the globally installed plugin removed (`omp plugin uninstall @till-muellers/omp-agent-message-bus`); `omp --no-extensions -e <repo>/extension/index.ts` still isolates one copy.
 - A plugin installed with `omp plugin install` loads as well. Copies with the `agent-bus:instance` handshake (E10c) let only the first one to load run; an older installed copy without it (for example plugin 0.1.0) still registers its `bus_*` tools and `/bus` and opens its own inbox stream next to the working tree. Then smoke-test with `omp --no-extensions -e <repo>/extension/index.ts`, so only the working-tree copy loads.
 
+**Loading the working-tree pi package**
+- `pi --agent-dir <temp> --no-extensions -e <repo>/extension/pi/index.ts`, with the `agent-message-bus` key in `<temp>/settings.json`; a throwaway agent dir keeps `~/.pi/agent` and every bot home untouched. `--mode rpc` drives it like Orca does: commands and prompts as JSON lines on stdin, notices arrive as `extension_ui_request` with `method: "notify"`.
+- pi evaluates the package again on every reload and session switch (no module cache): process-wide state lives on `globalThis` (`adapter/process-state.ts`).
+
 **Env credentials**
 - `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` are read once at load and then deleted from `process.env`.
 - With two copies loaded, only the first one to load sees them, so the working-tree copy may run without credentials and never activate its tools.
@@ -151,6 +156,7 @@ Facts that are not obvious from the code and that cost time to find out:
 **omp flags and modes**
 - omp rejects unknown flags with exit code 2. `--bus-url`/`--bus-accept` exist only while this extension is loaded, so a spawned worker needs it too: either installed and up to date, or forwarded `-e`.
 - Print mode (`omp -p`) never starts a turn on inbox delivery, so an idle worker only wakes up in `tui`/`rpc`.
+- The right-aligned label above omp's status row (`📡 BUS: Wait for bus messages`) is the session title card omp generates from the first prompt (emoji, code, title; the `title` entry of the session file). It outlasts every tool call; the label of a running tool is the working line (`⎋ <intent>`), which ends with the tool.
 
 **omp tool lifecycle**
 - omp fires `session_start` once per process. `/new`, `/resume` and `/fork` fire `session_switch`; `/branch` and `/btw` fire `session_branch`, and every branch moves to a new session file.

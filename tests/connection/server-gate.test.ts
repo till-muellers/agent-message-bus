@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { FetchLike } from "../../extension/lib/bus/client.ts";
+import type { FetchLike } from "../../extension/pi/lib/bus/client.ts";
 import { createServerGate } from "../../extension/lib/connection/server-gate.ts";
 
 /** A fetch that answers the health probe with the given protocol header (none when undefined). */

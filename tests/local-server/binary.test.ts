@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { FetchLike } from "../../extension/lib/bus/client.ts";
+import type { FetchLike } from "../../extension/pi/lib/bus/client.ts";
 import { resolveBinary } from "../../extension/lib/local-server/binary.ts";
 import { assetName, expectedSum, RELEASES_URL } from "../../extension/lib/local-server/download.ts";
 import { useTempDirs } from "../fakes.ts";

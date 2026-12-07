@@ -1,11 +1,15 @@
 /**
- * Layout fitness: the extension's module folders and the import graph between them (`docs/design/arch/client.md` §1).
+ * Layout fitness: the module folders of the two packages under `extension/` and the import graph between them
+ * (`docs/design/arch/client.md` §1, `docs/design/specs/pi-adapter/analysis.md` §7.2).
  *
- * Every module file under `extension/lib/` must live in one of the feature folders, the import graph must stay
- * acyclic, `bus/` and `process/` must stay leaves, `render/` must not reach into `delivery/`, only
- * `render/entry-label.ts` interprets the entry types (§4.2) and only the wiring root may see the whole graph. The
- * allowed edges between folders are exactly the ones `client.md` §1.3 lists; the wiring roots (`index.ts`,
- * `session/session.ts`) are exempt.
+ * The omp package keeps its modules under `extension/lib/<folder>/`; the pi package (`extension/pi/`) holds the
+ * host-neutral modules under `extension/pi/lib/<folder>/` and its adapter (`index.ts`, `adapter/`). A folder name means
+ * the same layer in both trees, so the omp package's `connection/` may import the pi package's `bus/` as it imported its
+ * own. The graph rules hold across both: the import graph stays acyclic, `bus/` and `process/` stay leaves, `render/`
+ * does not reach into `delivery/`, only `render/entry-label.ts` interprets the entry types (§4.2), only the wiring roots
+ * see the whole graph, and the allowed edges between folders are exactly the ones `client.md` §1.3 lists. The package
+ * boundary: the pi package imports nothing outside `extension/pi/`, its `lib/` imports no harness SDK and nothing of
+ * an adapter, and the omp package reaches into the pi package only through `extension/pi/lib/`.
  * Test files mirror those folders, and only `fakes.ts` (`useTempDirs`, which removes them) makes temp dirs.
  */
 import { describe, expect, test } from "bun:test";
@@ -14,10 +18,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 const EXTENSION = join(ROOT, "extension");
-const LIB = join(EXTENSION, "lib");
+const PI = join(EXTENSION, "pi");
 const TESTS = join(ROOT, "tests");
 
-/** The feature folders of `lib/` (`client.md` §1.1). */
+/** The feature folders of the omp package's `lib/` (`client.md` §1.1). */
 const FOLDERS: Record<string, true> = {
 	bus: true,
 	session: true,
@@ -33,6 +37,16 @@ const FOLDERS: Record<string, true> = {
 	process: true,
 	version: true,
 	shared: true,
+};
+
+/** The folders of the pi package's host-neutral `lib/` (analysis.md §7.2). */
+const PI_LIB_FOLDERS: Record<string, true> = {
+	bus: true,
+	delivery: true,
+	context: true,
+	render: true,
+	process: true,
+	version: true,
 };
 
 /** The import edges between two feature folders that `client.md` §1.3 allows. */
@@ -85,17 +99,33 @@ const ROOT_TESTS: Record<string, true> = {
 	"workflows.test.ts": true,
 };
 
-/** The modules allowed to see the whole graph: the wiring root and, once it exists, the session. */
+/** The test files that live in `tests/pi/` itself: the pi double and the suite of the pi package's wiring root. */
+const PI_ROOT_TESTS: Record<string, true> = {
+	"fake-pi.ts": true,
+	"index.test.ts": true,
+	"package.test.ts": true,
+};
+
+/** The modules allowed to see the whole graph: the wiring roots of both packages and the omp session. */
 const ROOTS: Record<string, true> = {
 	"index.ts": true,
 	"lib/session/session.ts": true,
+	"pi/index.ts": true,
 };
+
+/** The folder of the pi package's adapter modules: they wire the host-neutral modules into pi. */
+const ADAPTER = "adapter";
+
+/** The bare imports of a harness SDK; the host-neutral modules import none of them. */
+const HARNESS_SDK = /^(?:@oh-my-pi\/|@earendil-works\/|@mariozechner\/|typebox(?:\/|$))/;
 
 /** A module of the extension. */
 interface Module {
 	/** Path relative to `extension/`, with `/` separators. */
 	rel: string;
-	/** The feature folder the module lives in; `""` while it sits flat in `lib/`. */
+	/** The package the module belongs to. */
+	pkg: "omp" | "pi";
+	/** The feature folder the module lives in; `""` while it sits flat in a `lib/`, `index` for a wiring root. */
 	folder: string;
 	/** The file's absolute path. */
 	path: string;
@@ -107,10 +137,11 @@ interface Edge {
 	to: string;
 }
 
-/** Every `.ts` file below `dir`, absolute. */
+/** Every `.ts` file below `dir`, absolute; installed packages are not the repo's. */
 function tsFiles(dir: string): string[] {
 	const found: string[] = [];
 	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (entry.name === "node_modules") continue;
 		const path = join(dir, entry.name);
 		if (entry.isDirectory()) found.push(...tsFiles(path));
 		else if (entry.name.endsWith(".ts")) found.push(path);
@@ -118,20 +149,29 @@ function tsFiles(dir: string): string[] {
 	return found;
 }
 
-/** The modules of the extension: `index.ts` plus everything under `lib/`. */
+/** The folder of a module from its path parts below its package root. */
+function folderOf(parts: readonly string[]): string {
+	if (parts[0] === "lib") return parts.length > 2 ? parts[1] : "";
+	return parts[0] === ADAPTER ? ADAPTER : "index";
+}
+
+/** The modules of both packages. */
 function modules(): Module[] {
 	return tsFiles(EXTENSION).map(path => {
 		const parts = relative(EXTENSION, path).split(sep);
-		const folder = parts[0] === "lib" ? (parts.length > 2 ? parts[1] : "") : "index";
-		return { rel: relative(EXTENSION, path).split(sep).join("/"), folder, path };
+		const pkg = parts[0] === "pi" ? "pi" : "omp";
+		const folder = folderOf(pkg === "pi" ? parts.slice(1) : parts);
+		return { rel: parts.join("/"), pkg, folder, path };
 	});
 }
 
-/** The relative import specifiers of a module. */
-function importsOf(path: string): string[] {
+/** The import specifiers of a module: relative ones, or bare ones with `bare`. */
+function importsOf(path: string, bare = false): string[] {
 	const source = readFileSync(path, "utf8");
 	const specs: string[] = [];
-	for (const match of source.matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g)) specs.push(match[1]);
+	for (const match of source.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+		if (match[1].startsWith(".") !== bare) specs.push(match[1]);
+	}
 	return specs;
 }
 
@@ -148,9 +188,15 @@ const MODULES = modules();
 const BY_PATH = new Map(MODULES.map(module => [module.path, module]));
 const EDGES = moduleEdges();
 
+/** Whether a module is one of the pi package's host-neutral modules. */
+const isPiLib = (module: Module): boolean => module.rel.startsWith("pi/lib/");
+
+/** The edges as `from -> to`, relative to `extension/`. */
+const show = (edges: readonly Edge[]): string[] => edges.map(edge => `${relative(EXTENSION, edge.from)} -> ${relative(EXTENSION, edge.to)}`);
+
 /** The folders that hold at least one module. */
 function usedFolders(): string[] {
-	return [...new Set(MODULES.map(module => module.folder))].filter(folder => folder !== "" && folder !== "index");
+	return [...new Set(MODULES.map(module => module.folder))].filter(folder => folder !== "" && folder !== "index" && folder !== ADAPTER);
 }
 
 /** The folders a module reaches, directly or through another module. */
@@ -173,7 +219,15 @@ function reachableFolders(module: Module): Set<string> {
 
 describe("extension layout", () => {
 	test("every module file lives in a feature folder", () => {
-		const loose = MODULES.filter(module => module.folder !== "index" && !FOLDERS[module.folder]).map(module => module.rel);
+		const loose = MODULES.filter(module => {
+			if (module.folder === "index" || module.folder === ADAPTER) return false;
+			return module.pkg === "pi" ? !PI_LIB_FOLDERS[module.folder] : !FOLDERS[module.folder];
+		}).map(module => module.rel);
+		expect(loose).toEqual([]);
+	});
+
+	test("a package root holds only its wiring root, index.ts", () => {
+		const loose = MODULES.filter(module => module.folder === "index" && !ROOTS[module.rel]).map(module => module.rel);
 		expect(loose).toEqual([]);
 	});
 
@@ -205,20 +259,18 @@ describe("extension layout", () => {
 			if (!from || !to) return false;
 			if (from.folder !== "bus" && from.folder !== "process") return false;
 			return to.folder !== from.folder && to.folder !== "shared";
-		}).map(edge => `${relative(EXTENSION, edge.from)} -> ${relative(EXTENSION, edge.to)}`);
-		expect(offenders).toEqual([]);
+		});
+		expect(show(offenders)).toEqual([]);
 	});
 
 	test("render never imports delivery", () => {
-		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.folder === "render" && BY_PATH.get(edge.to)?.folder === "delivery").map(
-			edge => `${relative(EXTENSION, edge.from)} -> ${relative(EXTENSION, edge.to)}`,
-		);
-		expect(offenders).toEqual([]);
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.folder === "render" && BY_PATH.get(edge.to)?.folder === "delivery");
+		expect(show(offenders)).toEqual([]);
 	});
 
 	test("only bus/entry.ts and render/entry-label.ts name the entry types", () => {
 		const types = /\b(direct_message|topic_message|topic_closed|thread_post|thread_removed|blackboard_removed)\b/;
-		const offenders = MODULES.filter(module => module.rel !== "lib/bus/entry.ts" && module.rel !== "lib/render/entry-label.ts")
+		const offenders = MODULES.filter(module => module.rel !== "pi/lib/bus/entry.ts" && module.rel !== "pi/lib/render/entry-label.ts")
 			.filter(module => types.test(readFileSync(module.path, "utf8")))
 			.map(module => module.rel);
 		expect(offenders).toEqual([]);
@@ -229,8 +281,8 @@ describe("extension layout", () => {
 			const from = BY_PATH.get(edge.from);
 			const to = BY_PATH.get(edge.to);
 			if (!from || !to || from.folder === to.folder) return false;
-			// The wiring roots wire the folders together; the allowed set describes the edges between the folders.
-			if (ROOTS[from.rel]) return false;
+			// The wiring roots and the pi adapter wire the folders together; the allowed set describes the edges between the folders.
+			if (ROOTS[from.rel] || from.folder === ADAPTER) return false;
 			return !GRAPH_EDGES[`${from.folder}>${to.folder}`];
 		}).map(edge => {
 			const from = BY_PATH.get(edge.from);
@@ -240,7 +292,7 @@ describe("extension layout", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	test("only the wiring root and the session see the whole graph", () => {
+	test("only the wiring roots and the session see the whole graph", () => {
 		const folders = usedFolders();
 		const offenders = MODULES.filter(module => !ROOTS[module.rel])
 			.filter(module => {
@@ -252,6 +304,63 @@ describe("extension layout", () => {
 	});
 });
 
+describe("package boundary", () => {
+	test("the pi package imports nothing outside extension/pi/", () => {
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === "pi" && !edge.to.startsWith(PI + sep));
+		expect(show(offenders)).toEqual([]);
+	});
+
+	test("the host-neutral modules import nothing of an adapter", () => {
+		const offenders = EDGES.filter(edge => {
+			const from = BY_PATH.get(edge.from);
+			const to = BY_PATH.get(edge.to);
+			return from !== undefined && isPiLib(from) && (to === undefined || !isPiLib(to));
+		});
+		expect(show(offenders)).toEqual([]);
+	});
+
+	test("the host-neutral modules import no harness SDK", () => {
+		const offenders = MODULES.filter(isPiLib).flatMap(module => importsOf(module.path, true).filter(spec => HARNESS_SDK.test(spec)).map(spec => `${module.rel}: ${spec}`));
+		expect(offenders).toEqual([]);
+	});
+
+	test("the pi package imports no omp SDK", () => {
+		const offenders = MODULES.filter(module => module.pkg === "pi").flatMap(module =>
+			importsOf(module.path, true)
+				.filter(spec => spec.startsWith("@oh-my-pi/"))
+				.map(spec => `${module.rel}: ${spec}`),
+		);
+		expect(offenders).toEqual([]);
+	});
+
+	test("the omp package reaches the pi package only through its lib/", () => {
+		const offenders = EDGES.filter(edge => {
+			const from = BY_PATH.get(edge.from);
+			const to = BY_PATH.get(edge.to);
+			return from?.pkg === "omp" && to?.pkg === "pi" && !isPiLib(to);
+		});
+		expect(show(offenders)).toEqual([]);
+	});
+});
+
+/** Whether a test file under `tests/<prefix>` imports a module of the folder `extensionDir`. */
+function testsFolder(rel: string, extensionDir: string): boolean {
+	const path = join(TESTS, rel);
+	return importsOf(path).some(specifier => {
+		const target = resolve(dirname(path), specifier);
+		return target.startsWith(extensionDir + sep) && target.endsWith(".ts");
+	});
+}
+
+/** Whether a test file below `tests/pi/` sits where the pi module it tests sits. */
+function piTestPlaced(rel: string): boolean {
+	const parts = rel.split("/").slice(1);
+	if (parts.length === 1) return PI_ROOT_TESTS[parts[0]] === true;
+	if (parts[0] === ADAPTER && parts.length === 2) return testsFolder(rel, join(PI, ADAPTER));
+	if (parts[0] === "lib" && parts.length === 3 && PI_LIB_FOLDERS[parts[1]]) return testsFolder(rel, join(PI, "lib", parts[1]));
+	return false;
+}
+
 describe("test layout", () => {
 	test("every test file in a folder tests the modules of that folder", () => {
 		const offenders = tsFiles(TESTS)
@@ -259,11 +368,9 @@ describe("test layout", () => {
 			.filter(rel => {
 				if (!rel.includes("/")) return !ROOT_TESTS[rel];
 				const [folder] = rel.split("/");
+				if (folder === "pi") return !piTestPlaced(rel);
 				if (!FOLDERS[folder]) return true;
-				return !importsOf(join(ROOT, "tests", rel)).some(specifier => {
-					const target = resolve(dirname(join(ROOT, "tests", rel)), specifier);
-					return target.startsWith(join(LIB, folder) + sep) && target.endsWith(".ts");
-				});
+				return !testsFolder(rel, join(EXTENSION, "lib", folder));
 			});
 		expect(offenders).toEqual([]);
 	});

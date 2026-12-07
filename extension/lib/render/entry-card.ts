@@ -5,9 +5,9 @@
  * details, so a resumed session shows the same card.
  */
 import type { ExtensionAPI, MessageRenderer, Theme } from "@oh-my-pi/pi-coding-agent";
-import type { Entry } from "../bus/entry.ts";
-import { BUS_MESSAGE_TYPE, type BusMessageDetails } from "./details.ts";
-import { labelOf } from "./entry-label.ts";
+import type { Entry } from "../../pi/lib/bus/entry.ts";
+import { BUS_MESSAGE_TYPE, type BusMessageDetails } from "../../pi/lib/render/details.ts";
+import { labelOf } from "../../pi/lib/render/entry-label.ts";
 import { bodyLines, printable } from "./quote.ts";
 
 /** The TUI components a card is built from (`pi.pi`). */
@@ -25,7 +25,8 @@ function where(e: Entry): string {
 		case "topic":
 			return ended ? `#${e.topic} closed` : `#${e.topic}`;
 		case "thread":
-			return ended ? `${e.blackboard} / ${e.threadId} removed` : `${e.blackboard} / ${e.threadId} "${title}"`;
+			if (ended) return `${e.blackboard} / ${e.threadId} removed`;
+			return `${e.blackboard} / ${e.threadId} "${title}"${e.postId === undefined ? "" : ` · post ${e.postId}`}`;
 		case "blackboard":
 			return `${e.blackboard} removed`;
 		case "other":

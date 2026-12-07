@@ -28,7 +28,7 @@ func New(d Deps) *Registry {
 	ts = append(ts, inGroup(GroupAdmin, adminTools(d.Auth, d.Spaces))...)
 	ts = append(ts, inGroup(GroupSpaces, append(spaceTools(d.Spaces), inviteTools(d.Invites)...))...)
 	ts = append(ts, inGroup(GroupSpaces, overviewTools(d.Overview))...)
-	ts = append(ts, inGroup(GroupMessaging, topicTools(d.Messaging))...)
+	ts = append(ts, inGroup(GroupMessaging, append(topicTools(d.Messaging), topicSubscriberTools(d.Overview)...))...)
 	ts = append(ts, inGroup(GroupBlackboards, blackboardTools(d.Blackboards))...)
 	ts = append(ts, inGroup(GroupInbox, inboxTools(d.Inbox))...)
 	return NewRegistry(ts)
