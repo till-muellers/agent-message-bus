@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.7.0]
 
 - With `exposure: deferred` the context block names no tool the model cannot see: it keeps who the agent is on the bus and that bus entries start a turn, drops the lines about `bus_wait` and the bus tools, and leaves out the server guide (which is then not loaded) whatever `guide` says.
 
