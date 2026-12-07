@@ -244,6 +244,20 @@ describe("delivery", () => {
 		expect(callsTo(b, "/v1/tools/bus_inbox_ack")[0].body).toEqual({ upTo: 1 });
 	});
 
+	test("with deferred exposure the context block names no tool and carries no guide", async () => {
+		const b = bus();
+		const fake = await started({ settings: { "agent-message-bus": { ...SETTINGS["agent-message-bus"], exposure: "deferred" } } }, b);
+		await b.stream.opened;
+		const [result] = (await fake.emit("context", { messages: [] })) as { messages: { customType: string; content: string }[] }[];
+		const block = result.messages[0].content;
+		expect(block).toContain("You are member `worker-1`");
+		expect(block).toContain("End your turn: bus entries start a turn by themselves.");
+		expect(LEDGER_TOOLS.filter(name => block.includes(name))).toEqual([]);
+		expect(block).not.toContain("bus tool");
+		expect(block).not.toContain("GUIDE");
+		expect(callsTo(b, "/v1/guide")).toEqual([]);
+	});
+
 	test("a second session of the agent gets a notice and keeps working tools", async () => {
 		const b = bus({ streams: [() => errorResponse(409, "conflict", "already connected")] });
 		const seen: unknown[] = [];
