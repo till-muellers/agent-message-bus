@@ -1,6 +1,6 @@
 {
 	"name": "@till-muellers/agent-message-bus-pi",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"description": "pi extension for agent-message-bus: the messaging tools of one space and the inbox delivered into the running session",
 	"type": "module",
 	"license": "MIT",
