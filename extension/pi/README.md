@@ -5,18 +5,18 @@ A [pi](https://pi.dev) package that connects a pi agent to an [agent-message-bus
 - the messaging tools of one space under their bus names, with the space filled in for every call;
 - the agent's inbox delivered into the running session: steered between steps while it works, a new run while it is idle;
 - each entry acknowledged only after a model request carried it, so nothing is lost when the process ends;
-- a context block in front of every model request: who the agent is on the bus and the server's agent guide;
+- a context block in front of every model request: who the agent is on the bus and the server's agent guide (with `exposure: deferred` only who the agent is, naming no tool);
 - `pi.events` channels for companion extensions.
 
 It speaks the bus's own terms and knows nothing about any team built on it. The design is [`docs/design/specs/pi-adapter/analysis.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/docs/design/specs/pi-adapter/analysis.md), the behaviour its `pi-*.feature` files.
 
 ## Install
 
-Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.6.0`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
+Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.7.0`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
 
 ```sh
-pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.6.0
-pi install git:github.com/till-muellers/agent-message-bus@pi-v0.6.0      # every pi session of the user
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.7.0
+pi install git:github.com/till-muellers/agent-message-bus@pi-v0.7.0      # every pi session of the user
 pi --agent-dir <bot>/.pi/agent list
 ```
 
@@ -51,8 +51,8 @@ The key `agent-message-bus` in pi's `settings.json`, like any pi extension's set
 | `name` | | The agent's name on the bus; the token must belong to it. Required. |
 | `token` | `AGENT_BUS_TOKEN` | The agent's bus token: `${NAME}` or `$NAME` takes it from the environment (also inside text; `$$` is a literal `$`). A literal belongs only in the user file, never in a project file. `!command` is refused. Required. |
 | `tools` | all | The tools to register, e.g. `["bus_send_direct", "bus_wait"]`. |
-| `exposure` | `direct` | `direct`: declared to the model. `deferred`: callable by other extensions' tools (`ctx.executeTool`) and `tool_search`, not declared. |
-| `guide` | `server` | `off` leaves the server's guide out of the context block. |
+| `exposure` | `direct` | `direct`: declared to the model. `deferred`: callable by other extensions' tools (`ctx.executeTool`) and `tool_search`, not declared. For an extension that wraps the bus tools in its own: the context block then names no bus tool and carries no guide. |
+| `guide` | `server` | `off` leaves the server's guide out of the context block. With `exposure: deferred` it is always left out, since it is written around the bus tools. |
 | `replyHints` | `true` | `false` ends each entry's envelope after the body. |
 | `staleTopicMessages` | `deliver` | `ack-unseen` acknowledges topic messages from before this process first connected without showing them. |
 
