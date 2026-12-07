@@ -12,11 +12,11 @@ It speaks the bus's own terms and knows nothing about any team built on it. The 
 
 ## Install
 
-Every release of this repository has a tag `pi-v<version>` whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
+Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.6.0`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
 
 ```sh
-pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v<version>
-pi install git:github.com/till-muellers/agent-message-bus@pi-v<version>      # every pi session of the user
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.6.0
+pi install git:github.com/till-muellers/agent-message-bus@pi-v0.6.0      # every pi session of the user
 pi --agent-dir <bot>/.pi/agent list
 ```
 
