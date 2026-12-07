@@ -112,6 +112,13 @@ Feature: pi adapter delivery of inbox entries
       Then the request starts with the agent-bus-context block naming "worker-1", the server and space "demo"
       And the block is not stored in the session
 
+    Scenario: With deferred exposure the context block names no tool
+      Given the configuration says exposure "deferred"
+      When the session makes a model request
+      Then the request starts with the agent-bus-context block naming "worker-1", the server and space "demo"
+      And the block names no bus tool and holds no server guide
+      And the server guide was not loaded
+
   Rule: One inbox stream per agent
 
     Scenario: A second session of the same agent gets no inbox

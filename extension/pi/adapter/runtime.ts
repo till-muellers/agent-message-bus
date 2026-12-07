@@ -75,6 +75,8 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 	const events = createBusEvents(pi.events, () => ({ agent: config.name, space: config.space }), report);
 	const identity = createIdentityCache({ client, getActive });
 	const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), report);
+	// The guide names the bus tools, so a model that has none (`deferred` exposure) never gets it.
+	const withGuide = config.guide === "server" && config.exposure === "direct";
 	const connection = (state: ConnectionState): void => {
 		stream = state === "logged-out" ? undefined : state;
 		events.connection(state);
@@ -127,7 +129,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 			return report(outcome.notice);
 		}
 		active = true;
-		await Promise.all([identity.refresh(), config.guide === "server" ? guide.load() : undefined]);
+		await Promise.all([identity.refresh(), withGuide ? guide.load() : undefined]);
 		if (abort.signal.aborted) return;
 		register(outcome.tools, outcome.role);
 		status = "active";
@@ -146,7 +148,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
 		block() {
 			const id = identity.current();
 			if (!id || !active) return undefined;
-			return mainBlock(id, config.guide === "server" ? guide.text() : undefined, piLines(config.space));
+			return mainBlock(id, withGuide ? guide.text() : undefined, piLines(config.space, config.exposure));
 		},
 		call,
 		stop() {
