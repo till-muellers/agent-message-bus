@@ -9,7 +9,9 @@
  * does not reach into `delivery/`, only `render/entry-label.ts` interprets the entry types (§4.2), only the wiring roots
  * see the whole graph, and the allowed edges between folders are exactly the ones `client.md` §1.3 lists. The package
  * boundary: the pi package imports nothing outside `extension/pi/`, its `lib/` imports no harness SDK and nothing of
- * an adapter, and the omp package reaches into the pi package only through `extension/pi/lib/`.
+ * an adapter, and the omp package reaches into the pi package only through `extension/pi/lib/`. The MCP server
+ * (`extension/mcp/`) is a third package: flat modules wired by its `index.ts`, importing only itself, the pi package's
+ * `lib/` and Node's builtins, and imported by nobody.
  * Test files mirror those folders, and only `fakes.ts` (`useTempDirs`, which removes them) makes temp dirs.
  */
 import { describe, expect, test } from "bun:test";
@@ -42,6 +44,7 @@ const FOLDERS: Record<string, true> = {
 /** The folders of the pi package's host-neutral `lib/` (analysis.md §7.2). */
 const PI_LIB_FOLDERS: Record<string, true> = {
 	bus: true,
+	connection: true,
 	delivery: true,
 	context: true,
 	render: true,
@@ -111,10 +114,14 @@ const ROOTS: Record<string, true> = {
 	"index.ts": true,
 	"lib/session/session.ts": true,
 	"pi/index.ts": true,
+	"mcp/index.ts": true,
 };
 
 /** The folder of the pi package's adapter modules: they wire the host-neutral modules into pi. */
 const ADAPTER = "adapter";
+
+/** The folder of the MCP server's modules: flat files that wire the host-neutral modules into an MCP stdio server. */
+const MCP = "mcp";
 
 /** The bare imports of a harness SDK; the host-neutral modules import none of them. */
 const HARNESS_SDK = /^(?:@oh-my-pi\/|@earendil-works\/|@mariozechner\/|typebox(?:\/|$))/;
@@ -124,7 +131,7 @@ interface Module {
 	/** Path relative to `extension/`, with `/` separators. */
 	rel: string;
 	/** The package the module belongs to. */
-	pkg: "omp" | "pi";
+	pkg: "omp" | "pi" | "mcp";
 	/** The feature folder the module lives in; `""` while it sits flat in a `lib/`, `index` for a wiring root. */
 	folder: string;
 	/** The file's absolute path. */
@@ -155,12 +162,18 @@ function folderOf(parts: readonly string[]): string {
 	return parts[0] === ADAPTER ? ADAPTER : "index";
 }
 
-/** The modules of both packages. */
+/** The folder of an MCP server module: flat in `extension/mcp/`, the wiring root `index`; `""` when nested. */
+function mcpFolderOf(parts: readonly string[]): string {
+	if (parts.length !== 2) return "";
+	return parts[1] === "index.ts" ? "index" : MCP;
+}
+
+/** The modules of the three packages. */
 function modules(): Module[] {
 	return tsFiles(EXTENSION).map(path => {
 		const parts = relative(EXTENSION, path).split(sep);
-		const pkg = parts[0] === "pi" ? "pi" : "omp";
-		const folder = folderOf(pkg === "pi" ? parts.slice(1) : parts);
+		const pkg = parts[0] === "pi" || parts[0] === MCP ? parts[0] : "omp";
+		const folder = pkg === MCP ? mcpFolderOf(parts) : folderOf(pkg === "pi" ? parts.slice(1) : parts);
 		return { rel: parts.join("/"), pkg, folder, path };
 	});
 }
@@ -196,7 +209,7 @@ const show = (edges: readonly Edge[]): string[] => edges.map(edge => `${relative
 
 /** The folders that hold at least one module. */
 function usedFolders(): string[] {
-	return [...new Set(MODULES.map(module => module.folder))].filter(folder => folder !== "" && folder !== "index" && folder !== ADAPTER);
+	return [...new Set(MODULES.map(module => module.folder))].filter(folder => folder !== "" && folder !== "index" && folder !== ADAPTER && folder !== MCP);
 }
 
 /** The folders a module reaches, directly or through another module. */
@@ -220,7 +233,7 @@ function reachableFolders(module: Module): Set<string> {
 describe("extension layout", () => {
 	test("every module file lives in a feature folder", () => {
 		const loose = MODULES.filter(module => {
-			if (module.folder === "index" || module.folder === ADAPTER) return false;
+			if (module.folder === "index" || module.folder === ADAPTER || module.folder === MCP) return false;
 			return module.pkg === "pi" ? !PI_LIB_FOLDERS[module.folder] : !FOLDERS[module.folder];
 		}).map(module => module.rel);
 		expect(loose).toEqual([]);
@@ -282,7 +295,7 @@ describe("extension layout", () => {
 			const to = BY_PATH.get(edge.to);
 			if (!from || !to || from.folder === to.folder) return false;
 			// The wiring roots and the pi adapter wire the folders together; the allowed set describes the edges between the folders.
-			if (ROOTS[from.rel] || from.folder === ADAPTER) return false;
+			if (ROOTS[from.rel] || from.folder === ADAPTER || from.folder === MCP) return false;
 			return !GRAPH_EDGES[`${from.folder}>${to.folder}`];
 		}).map(edge => {
 			const from = BY_PATH.get(edge.from);
@@ -341,6 +354,29 @@ describe("package boundary", () => {
 		});
 		expect(show(offenders)).toEqual([]);
 	});
+
+	test("the mcp package imports only itself and the pi package's lib/", () => {
+		const offenders = EDGES.filter(edge => {
+			if (BY_PATH.get(edge.from)?.pkg !== MCP || edge.to.endsWith(".json")) return false;
+			const to = BY_PATH.get(edge.to);
+			return to === undefined || (to.pkg !== MCP && !isPiLib(to));
+		});
+		expect(show(offenders)).toEqual([]);
+	});
+
+	test("the mcp package imports no package, only Node's builtins", () => {
+		const offenders = MODULES.filter(module => module.pkg === MCP).flatMap(module =>
+			importsOf(module.path, true)
+				.filter(spec => !spec.startsWith("node:"))
+				.map(spec => `${module.rel}: ${spec}`),
+		);
+		expect(offenders).toEqual([]);
+	});
+
+	test("no other package imports the mcp package", () => {
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg !== MCP && BY_PATH.get(edge.to)?.pkg === MCP);
+		expect(show(offenders)).toEqual([]);
+	});
 });
 
 /** Whether a test file under `tests/<prefix>` imports a module of the folder `extensionDir`. */
@@ -369,6 +405,7 @@ describe("test layout", () => {
 				if (!rel.includes("/")) return !ROOT_TESTS[rel];
 				const [folder] = rel.split("/");
 				if (folder === "pi") return !piTestPlaced(rel);
+				if (folder === MCP) return rel.split("/").length !== 2 || !testsFolder(rel, join(EXTENSION, MCP));
 				if (!FOLDERS[folder]) return true;
 				return !testsFolder(rel, join(EXTENSION, "lib", folder));
 			});

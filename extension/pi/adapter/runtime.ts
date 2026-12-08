@@ -23,8 +23,8 @@ import { piLines } from "./host-lines.ts";
 import { createPiInbox, type PiInbox } from "./inbox.ts";
 import { isLedgerTool } from "./ledger.ts";
 import type { ProcessState } from "./process-state.ts";
-import { startRuntime, TOKEN_REJECTED } from "./start.ts";
-import { busTools, refuseSpace, type SpaceRole } from "./tools.ts";
+import { type SpaceRole, startRuntime, TOKEN_REJECTED } from "../lib/connection/start.ts";
+import { busTools, refuseSpace } from "./tools.ts";
 
 export interface RuntimeDeps {
 	pi: ExtensionAPI;

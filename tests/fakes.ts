@@ -195,6 +195,17 @@ export const callsTo = (bus: { calls: Call[] }, suffix: string) => bus.calls.fil
 
 export const noSleep = async (): Promise<void> => {};
 
+/** Resolves once `condition` holds, polling every millisecond; fails after a second (an outcome of background work, no fixed wait). */
+export async function until(condition: () => boolean): Promise<void> {
+	const deadline = Date.now() + 1000;
+	while (!condition()) {
+		if (Date.now() > deadline) throw new Error("condition not met in time");
+		const { promise, resolve } = Promise.withResolvers<void>();
+		setTimeout(resolve, 1);
+		await promise;
+	}
+}
+
 export function memoryStore(initial?: StoredCredentials): CredentialStore & { value: StoredCredentials | undefined } {
 	const store = {
 		value: initial,

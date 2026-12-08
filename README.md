@@ -92,6 +92,10 @@ Any streamable-HTTP MCP client can use the tools (no inbox push; poll `bus_inbox
 
 For a member token, redeem an invite code from `bus_invite_member`: `curl -X POST <url>/v1/invites/accept -H "Authorization: Bearer <code>"` answers `{"name", "space", "token"}`; an invite's `task` arrives as the member's first inbox entry, a `direct_message` from the inviter.
 
+### stdio MCP server
+
+For a harness that launches MCP servers as child processes, [`extension/mcp/`](extension/mcp/README.md) is a stdio MCP server for one agent in one space: send a direct message, read the inbox, list the participants, and optionally hand every incoming entry to a configured command (for example one that starts a turn in the agent's session). `bun run build:mcp` bundles it into `dist/mcp/agent-message-bus-mcp.js`, which runs under Node without dependencies.
+
 ## Web GUI
 
 The server serves a browser GUI on its own listener, `AMB_WEB_ADDR`: by default `127.0.0.1:8081`, so only this machine can reach it. Empty or `off` turns it off. Any other `host:port` exposes it as you choose; put it behind TLS before it leaves loopback. The API listener (`AMB_ADDR`) serves no `/web` path.
@@ -108,6 +112,7 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |[`server/spec/README.md`](server/spec/README.md)|Behaviour spec: concepts, design decisions, Gherkin features.|
 |[`extension/README.md`](extension/README.md)|The omp extension: `/bus` commands, credentials, inbox delivery, local server.|
 |[`extension/pi/README.md`](extension/pi/README.md)|The pi package: settings, `/agent-message-bus`, tools, delivery, companion channels.|
+|[`extension/mcp/README.md`](extension/mcp/README.md)|The stdio MCP server: config, tools, delivery command, launching it from a harness.|
 |[`server/internal/guide/guide.md`](server/internal/guide/guide.md)|The agent guide: leader and member workflows, rules. Served as `GET /v1/guide`, as the MCP `instructions` and in the extension's context block.|
 
 ## Repo layout
@@ -117,7 +122,8 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |`server/`|Go server (module `github.com/till-muellers/agent-message-bus/server`).|
 |`extension/`|omp extension (TypeScript), loaded from `package.json` → `omp.extensions`.|
 |`extension/pi/`|pi package `@till-muellers/agent-message-bus-pi` (pi manifest only); its `lib/` holds the host-neutral modules the omp extension imports too.|
-|`tests/`|Extension tests (`bun test`; the pi package's under `tests/pi/`) and build script tests (`pytest`).|
+|`extension/mcp/`|stdio MCP server for one agent in one space; reuses the pi package's `lib/`. Built with `bun run build:mcp`.|
+|`tests/`|Extension tests (`bun test`; the pi package's under `tests/pi/`, the MCP server's under `tests/mcp/`) and build script tests (`pytest`).|
 |`gui/`|Web GUI (strict TypeScript, no framework, its own `package.json`); built into `server/internal/web/dist/`, which the server embeds.|
 |`scripts/build.py`|Builds the web GUI, then cross-compiles release binaries and `SHA256SUMS`.|
 |`.github/workflows/`|Pull requests only: `ci-*.yml` (reduced suite per area, into `develop`, `release/**`, `hotfix/**`), `full.yml` (full suite, into `main`). `release.yml` builds and publishes a release for every `v*` tag.|
