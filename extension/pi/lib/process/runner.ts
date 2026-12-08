@@ -12,6 +12,8 @@ export interface RunOptions {
 	timeoutMs?: number;
 	/** Kills the process when it aborts. */
 	signal?: AbortSignal;
+	/** Written to the process's stdin, which is then closed. */
+	input?: string;
 }
 
 export type Runner = (command: string, args: string[], options?: RunOptions) => Promise<RunResult>;
@@ -28,10 +30,15 @@ function failure(command: string, error: ExecException | null, { timeoutMs, sign
 /** The real runner: `execFile` without a shell; a non-zero exit resolves with its code instead of rejecting. */
 export const spawnRunner: Runner = (command, args, options = {}) => {
 	const { promise, resolve, reject } = Promise.withResolvers<RunResult>();
-	execFile(command, args, { windowsHide: true, timeout: options.timeoutMs, signal: options.signal }, (error, stdout, stderr) => {
+	const child = execFile(command, args, { windowsHide: true, timeout: options.timeoutMs, signal: options.signal }, (error, stdout, stderr) => {
 		const failed = failure(command, error, options);
 		if (failed) return reject(failed);
 		resolve({ code: error ? Number(error.code) : 0, stdout: String(stdout), stderr: String(stderr) });
 	});
+	if (options.input !== undefined) {
+		// A process that exits without reading its input breaks the pipe; its exit code is the result that counts.
+		child.stdin?.on("error", () => {});
+		child.stdin?.end(options.input);
+	}
 	return promise;
 };
