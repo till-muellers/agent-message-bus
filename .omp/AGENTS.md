@@ -15,8 +15,9 @@ Conventions and working method for contributors and coding agents in this repo.
 |---|---|
 |`server/`|Go server. `main.go`, `cmd/tooldoc/`, `internal/`, `migrations/`, `spec/`.|
 |`extension/`|omp extension (TypeScript). `index.ts` wires `lib/<feature>/`; `lib/shared/` holds generic helpers no feature owns (command argument parsing and the `CommandResult` shape, the owner-only credential file store).|
-|`extension/pi/`|pi package (`package.json` with a pi manifest only, a bun workspace of the root). `index.ts` wires `adapter/` (settings, tools, delivery for pi); `lib/<feature>/` holds the host-neutral modules (bus client, delivery, context block, envelopes), which import no harness SDK and which the omp extension imports by relative path.|
-|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`; `tests/pi/` mirrors `extension/pi/` (`adapter/`, `lib/<feature>/`, the fake pi in `fake-pi.ts`); plus `test_*.py` (pytest) for `scripts/`.|
+|`extension/pi/`|pi package (`package.json` with a pi manifest only, a bun workspace of the root). `index.ts` wires `adapter/` (settings, tools, delivery for pi); `lib/<feature>/` holds the host-neutral modules (bus client, connection start, delivery, context block, envelopes), which import no harness SDK and which the omp extension and the MCP server import by relative path.|
+|`extension/mcp/`|stdio MCP server for one agent in one space (tools, optional delivery command). Flat files, one feature each, wired by `index.ts` (the process) and `server.ts` (one config); imports only itself, `extension/pi/lib/` and Node builtins. `bun run build:mcp` bundles it into `dist/mcp/agent-message-bus-mcp.js` (git-ignored) for Node.|
+|`tests/`|Per-module `*.test.ts` (bun) mirroring the `extension/lib/<feature>/` folders, with the shared `fakes.ts` and the launcher tests in `launch/`; `tests/pi/` mirrors `extension/pi/` (`adapter/`, `lib/<feature>/`, the fake pi in `fake-pi.ts`); `tests/mcp/` mirrors `extension/mcp/` (`index.test.ts` builds the bundle and runs it under node); plus `test_*.py` (pytest) for `scripts/`.|
 |`gui/`|Web GUI: `src/` (browser code), `tests/` (bun), `scripts/build.ts` (bundles into `server/internal/web/dist/`), `index.html` (shell template).|
 |`scripts/build.py`|Release build: builds the GUI (`--skip-gui` to skip), cross-compiles the server and writes `SHA256SUMS`.|
 |`scripts/release_version.py`|First step of `release.yml`: the tag is a SemVer version `v<MAJOR.MINOR.PATCH[-PRERELEASE]>` equal to the `package.json` version.|
@@ -27,7 +28,7 @@ Conventions and working method for contributors and coding agents in this repo.
 - Go test: `cd server && go test ./...` (single pkg: `go test ./internal/<feature>/...`, single test: `go test -run TestName ./path`)
 - Go race + cover: `go test -race -cover ./...` (needs CGO)
 - Go lint/format: `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`
-- TS: `bun test tests/`, `bun run typecheck`
+- TS: `bun test tests/`, `bun run typecheck`; MCP server bundle: `bun run build:mcp`
 - GUI: `cd gui && bun test && bun run typecheck`; build into the embed dir with `bun run build:gui` (repo root). Go builds and tests work without it (fallback page at `/web/`).
 - Python: `pytest tests`, `ruff format --check .`, `ruff check .` (settings in `ruff.toml`, which requires ruff 0.17.3 like CI, e.g. `uvx ruff@0.17.3 check .`; `ruff format .` to fix)
 - Tool ledger: `cd server && go run ./cmd/tooldoc > TOOLS.md`
