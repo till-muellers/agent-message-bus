@@ -37,7 +37,8 @@
 		"test": "bun test tests/",
 		"typecheck": "tsc --noEmit",
 		"test:gui": "bun test --cwd gui",
-		"build:gui": "bun run --cwd gui build"
+		"build:gui": "bun run --cwd gui build",
+		"build:mcp": "bun build extension/mcp/index.ts --target node --outfile dist/mcp/agent-message-bus-mcp.js"
 	},
 	"devDependencies": {
 		"@oh-my-pi/pi-coding-agent": "^18.12.6",
