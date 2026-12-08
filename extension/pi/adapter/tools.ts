@@ -9,13 +9,11 @@ import type { TSchema } from "typebox";
 import { BusError, type RemoteTool } from "../lib/bus/client.ts";
 import { errorMessage } from "../lib/bus/errors.ts";
 import type { JsonSchema } from "../lib/bus/json-schema.ts";
+import type { SpaceRole } from "../lib/connection/start.ts";
 import { waitSchema, waitText } from "../lib/delivery/bus-wait.ts";
 import type { EnvelopeOptions } from "../lib/render/envelope.ts";
 import { receiptText } from "../lib/render/send-receipt.ts";
 import { LEDGER, LEDGER_TOOLS, type LedgerRow, type LedgerTool, WAIT_DESCRIPTION } from "./ledger.ts";
-
-/** The agent's role in its space: only leaders and admins may send critical messages. */
-export type SpaceRole = "admin" | "leader" | "member";
 
 export interface BusToolDeps {
 	exposure: "direct" | "deferred";

@@ -42,6 +42,7 @@ const FOLDERS: Record<string, true> = {
 /** The folders of the pi package's host-neutral `lib/` (analysis.md §7.2). */
 const PI_LIB_FOLDERS: Record<string, true> = {
 	bus: true,
+	connection: true,
 	delivery: true,
 	context: true,
 	render: true,

@@ -1,21 +1,10 @@
 /** The start: protocol, then the identity the bus confirms (`specs/pi-adapter/pi-config.feature` rule 5). */
 import { describe, expect, test } from "bun:test";
-import type { BusConfig } from "../../../extension/pi/adapter/config.ts";
-import { startRuntime, type StartDeps } from "../../../extension/pi/adapter/start.ts";
-import { createClient, type FetchLike } from "../../../extension/pi/lib/bus/client.ts";
-import { errorResponse, fakeBus, type FakeBusOptions, URL_ } from "../../fakes.ts";
+import { startRuntime, type StartConfig, type StartDeps } from "../../../../extension/pi/lib/connection/start.ts";
+import { createClient, type FetchLike } from "../../../../extension/pi/lib/bus/client.ts";
+import { errorResponse, fakeBus, type FakeBusOptions, URL_ } from "../../../fakes.ts";
 
-const CONFIG: BusConfig = {
-	serverUrl: URL_,
-	space: "demo",
-	name: "worker-1",
-	token: "t",
-	tools: [],
-	exposure: "direct",
-	guide: "server",
-	replyHints: true,
-	staleTopicMessages: "deliver",
-};
+const CONFIG: StartConfig = { serverUrl: URL_, space: "demo", name: "worker-1", token: "t" };
 
 const whoami = (result: unknown) => ({ bus_whoami: () => Response.json({ result }) });
 const MEMBER = { kind: "member", name: "worker-1", spaces: [{ name: "demo", role: "member" }] };
@@ -24,7 +13,7 @@ function deps(fetchFn: FetchLike, sleeps: number[] = []): StartDeps {
 	return { client: createClient(fetchFn), fetchFn, sleep: async ms => void sleeps.push(ms), signal: new AbortController().signal };
 }
 
-const start = (options: FakeBusOptions, config: Partial<BusConfig> = {}) => startRuntime({ ...CONFIG, ...config }, deps(fakeBus(options).fetchFn));
+const start = (options: FakeBusOptions, config: Partial<StartConfig> = {}) => startRuntime({ ...CONFIG, ...config }, deps(fakeBus(options).fetchFn));
 
 describe("the bus must confirm the configured identity", () => {
 	test("the configured member in its space connects with its role", async () => {
