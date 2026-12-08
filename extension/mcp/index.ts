@@ -4,14 +4,14 @@
  *
  * This file is wiring only: the process's real I/O, network and child processes.
  */
-import { createInterface } from "node:readline";
 import { spawnRunner } from "../pi/lib/process/runner.ts";
 import { runServer } from "./server.ts";
+import { inputLines } from "./stdin-lines.ts";
 
 void runServer({
 	argv: process.argv.slice(2),
 	env: process.env,
-	lines: createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY }),
+	lines: inputLines(process.stdin),
 	write: line => process.stdout.write(`${line}\n`),
 	log: message => process.stderr.write(`agent-message-bus-mcp: ${message}\n`),
 	fetchFn: fetch,

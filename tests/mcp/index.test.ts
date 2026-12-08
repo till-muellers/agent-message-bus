@@ -7,6 +7,9 @@ import { useTempDirs } from "../fakes.ts";
 
 const ENTRY = resolve(import.meta.dir, "../../extension/mcp/index.ts");
 
+/** How long the session may take before the test kills node and reports what it wrote. */
+const SESSION_MS = 10_000;
+
 /** Builds the bundle into `dir` like `bun run build:mcp` does. */
 async function build(dir: string): Promise<string> {
 	const outfile = join(dir, "agent-message-bus-mcp.js");
@@ -16,53 +19,31 @@ async function build(dir: string): Promise<string> {
 	return outfile;
 }
 
-/** How long one step of the session may take before the test kills node and reports its stderr. */
-const STEP_MS = 10_000;
+interface Session {
+	code: number;
+	answers: unknown[];
+	stderr: string;
+}
 
-/** The bundle running under node: send a message, read the next answer line, end stdin and get the exit code. */
-function runUnderNode(node: string, bundle: string, config: string) {
-	const proc = Bun.spawn([node, bundle, "--config", config], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
-	const stderr = new Response(proc.stderr).text();
-	const reader = proc.stdout.pipeThrough(new TextDecoderStream()).getReader();
-	let buffered = "";
-	const failure = async (why: string) => new Error(`${why}; node ${node} exited with ${await proc.exited}, stderr: ${await stderr}`);
-	/** `step`, or a failure naming it once STEP_MS passed (a real process: its own clock, no fake timers). */
-	async function within<T>(why: string, step: Promise<T>): Promise<T> {
-		const { promise, resolve } = Promise.withResolvers<"late">();
-		const timer = setTimeout(() => resolve("late"), STEP_MS);
-		const result = await Promise.race([step, promise]).finally(() => clearTimeout(timer));
-		if (result !== "late") return result;
-		proc.kill();
-		throw await failure(`${why} took over ${STEP_MS} ms`);
-	}
-	async function readLine(): Promise<string> {
-		for (let newline = buffered.indexOf("\n"); newline === -1; newline = buffered.indexOf("\n")) {
-			const chunk = await reader.read();
-			if (chunk.done) throw await failure("stdout closed before an answer");
-			buffered += chunk.value;
-		}
-		const line = buffered.slice(0, buffered.indexOf("\n"));
-		buffered = buffered.slice(line.length + 1);
-		return line;
-	}
-	return {
-		send(message: object): void {
-			proc.stdin.write(`${JSON.stringify(message)}\n`);
-			proc.stdin.flush();
-		},
-		next: async (): Promise<unknown> => JSON.parse(await within("an answer", readLine())),
-		close(): Promise<number> {
-			proc.stdin.end();
-			return within("the exit after stdin closed", proc.exited);
-		},
-	};
+/**
+ * Runs the bundle under node with every message already waiting on its stdin, which then ends, as a client does that
+ * writes before the server has read its config. Killed after SESSION_MS (a real process: its own clock, no fake timers).
+ */
+async function session(node: string, bundle: string, config: string, messages: readonly object[]): Promise<Session> {
+	const input = new Blob(messages.map(message => `${JSON.stringify(message)}\n`));
+	const proc = Bun.spawn([node, bundle, "--config", config], { stdin: input, stdout: "pipe", stderr: "pipe" });
+	const timer = setTimeout(() => proc.kill(), SESSION_MS);
+	const [code, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+	clearTimeout(timer);
+	const answers = stdout.split("\n").flatMap(line => (line ? [JSON.parse(line)] : []));
+	return { code, answers, stderr };
 }
 
 describe("the node bundle", () => {
 	const tempDir = useTempDirs();
 
 	test(
-		"answers initialize and tools/list under node and exits 0 when stdin closes",
+		"answers messages that wait on stdin before it read its config, and exits 0 when stdin ends",
 		async () => {
 			const dir = await tempDir();
 			const bundle = await build(dir);
@@ -71,13 +52,18 @@ describe("the node bundle", () => {
 			await writeFile(config, JSON.stringify({ url: "http://127.0.0.1:9", space: "demo", name: "worker-1", token: "t" }));
 			const node = Bun.which("node");
 			if (!node) throw new Error("node is not on PATH");
-			const server = runUnderNode(node, bundle, config);
-			server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
-			expect(await server.next()).toMatchObject({ id: 1, result: { protocolVersion: "2025-06-18", serverInfo: { name: SERVER_NAME } } });
-			server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
-			server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-			expect(await server.next()).toMatchObject({ id: 2, result: { tools: expect.arrayContaining([expect.objectContaining({ name: "bus_send_direct" })]) } });
-			expect(await server.close()).toBe(0);
+			const result = await session(node, bundle, config, [
+				{ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } },
+				{ jsonrpc: "2.0", method: "notifications/initialized" },
+				{ jsonrpc: "2.0", id: 2, method: "tools/list" },
+			]);
+			expect(result).toMatchObject({
+				code: 0,
+				answers: [
+					{ id: 1, result: { protocolVersion: "2025-06-18", serverInfo: { name: SERVER_NAME } } },
+					{ id: 2, result: { tools: expect.arrayContaining([expect.objectContaining({ name: "bus_send_direct" })]) } },
+				],
+			});
 		},
 		30_000,
 	);
