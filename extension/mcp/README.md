@@ -56,7 +56,10 @@ One JSON object. It holds the token: keep the file readable by its user only and
 | `delivery` | no | The command incoming entries are handed to (below). Without it the server delivers nothing and offers `bus_inbox_ack`. |
 | `delivery.command` | with `delivery` | The program to run, without a shell. |
 | `delivery.args` | no | Its arguments; default none. |
-| `delivery.stdin` | no | `body`: the rendered entry is written to the command's stdin. |
+| `delivery.stdin` | no | `body`: the entry's envelope is written to the command's stdin; `text`: the entry rendered through `delivery.text`. |
+| `delivery.text` | with `{text}` or `stdin: "text"` | The templates `{text}` renders an entry with: `direct`, `topic` and `notice`, all three (below). |
+| `delivery.participantNames` | no | Bus name to the name `{fromName}` shows, e.g. `{"kemal": "Kemal Yildiz"}`; a participant not listed goes by its bus name. |
+| `delivery.topicNames` | no | Topic to the name `{topicName}` shows; a topic not listed goes by its own name. |
 | `tools.<tool>.description` | no | Replaces that tool's description in `tools/list`. Only the tool names below; an unknown name is a config error. |
 
 Unknown keys are refused.
@@ -76,7 +79,7 @@ The space is never an argument: the server fills in the configured one. A failed
 
 With `delivery`, the server holds the agent's inbox stream, so the agent counts as connected on the bus while the server runs. Each new entry is handed to the command:
 
-- In the command and its arguments, `${NAME}` is the environment variable `NAME` of the server's process (every one named must be set, or the config is invalid), and `{subject}`, `{from}`, `{topic}`, `{messageId}` and `{space}` are the entry's. Anything else stays as written.
+- In the command and its arguments, `${NAME}` is the environment variable `NAME` of the server's process (every one named must be set, or the config is invalid), and `{subject}`, `{from}`, `{topic}`, `{messageId}`, `{space}` and `{text}` are the entry's. Anything else stays as written.
 - `{subject}` is `Bus: message from <from>` for a direct message, `Bus: message from <from> on #<topic>` for a topic message and `Bus: notice from <from>` for anything else (a closed topic, a thread post).
 - With `"stdin": "body"` the command reads the entry's envelope, the same text the pi package puts into a pi session:
 
@@ -93,6 +96,28 @@ With `delivery`, the server holds the agent's inbox stream, so the agent counts 
 Exit code 0 means delivered: only then is the entry acknowledged on the bus. Any other exit, or a command still running after 60 s, is a failure: the server logs it with the command's stderr and runs the command again for the same entry after 1 s, doubling to 30 s, until it succeeds. Entries are delivered one at a time in the order they arrived, so a failing command holds back the later ones. An entry the stream replays after it was delivered (an acknowledgement that failed) is not delivered again by the same process. While the server is not running, entries wait on the bus and arrive when it starts again; an entry that was delivered but whose acknowledgement never reached the bus before the process ended is delivered once more then.
 
 The bus keeps one inbox stream per agent: a second server process of the same agent logs that another session holds it and keeps retrying, delivering nothing until the first one ends.
+
+### Delivering as chat input
+
+Some harnesses take a message for the agent only as text typed into its chat, for example `orca agent send <session> <text>`, which Orca hands to the agent as if a person had typed it. The envelope is made for a model, not for the person reading that chat, so `{text}` renders the entry through templates of your own instead:
+
+```json
+"delivery": {
+  "command": "orca",
+  "args": ["agent", "send", "orca_session_id:${ORCA_AGENT_SESSION_ID}", "{text}"],
+  "text": {
+    "direct": "[✉️ Message from {fromName}]\n{body}",
+    "topic": "[💬 {fromName} on {topicName}]\n{body}",
+    "notice": "[📌 Notice]\n{envelope}"
+  },
+  "participantNames": { "lead": "Lena Lead" }
+}
+```
+
+- `direct` renders a direct message, `topic` a message on a topic, `notice` everything else (a closed topic, the posts of a thread, an entry type a newer server added).
+- In a template, `{from}` and `{topic}` are the bus names, `{fromName}` and `{topicName}` the names from `participantNames` and `topicNames`, `{body}` the message's text as the sender wrote it and `{envelope}` the envelope above. Anything else stays as written, and nothing in a body is ever filled in.
+- The sender in front of `{body}` comes from the bus, never from the body; a template that starts with a fixed marker lets the agent's instructions tell bus messages from what a person typed into the same chat.
+- `{text}` goes into one argument of the command, so the operating system's limit on a command line (about 32 000 characters on Windows) caps the length of a message; `"stdin": "text"` has no such limit, for a command that reads its input.
 
 ## Launching it from a harness
 
@@ -113,4 +138,4 @@ The server inherits the harness's environment, which is where `${…}` reference
 
 ## Development
 
-The modules are flat files in this folder, one feature each: `index.ts` wires the process, `server.ts` one config; `stdin-lines.ts`, `jsonrpc.ts` and `mcp-protocol.ts` are the transport and the MCP methods, `tools.ts` the tools, `connection.ts` the start, `inbox.ts`, `deliverer.ts` and `delivery-command.ts` the delivery. They import only each other, the host-neutral modules of the pi package ([`../pi/lib/`](../pi/lib/)) and Node's builtins. Tests are under [`tests/mcp/`](../../tests/mcp/) (`bun test tests/mcp`); `index.test.ts` builds the bundle and runs it under node.
+The modules are flat files in this folder, one feature each: `index.ts` wires the process, `server.ts` one config; `stdin-lines.ts`, `jsonrpc.ts` and `mcp-protocol.ts` are the transport and the MCP methods, `tools.ts` the tools, `connection.ts` the start, `inbox.ts`, `deliverer.ts`, `delivery-command.ts` and `delivery-text.ts` the delivery. They import only each other, the host-neutral modules of the pi package ([`../pi/lib/`](../pi/lib/)) and Node's builtins. Tests are under [`tests/mcp/`](../../tests/mcp/) (`bun test tests/mcp`); `index.test.ts` builds the bundle and runs it under node.

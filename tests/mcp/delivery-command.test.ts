@@ -29,6 +29,12 @@ const DELIVERY = {
 };
 const ENV = { ORCA: "orca.exe", SESSION: "s-1" };
 
+const CHAT = {
+	text: { direct: "[✉️ Nachricht von {fromName}]\n{body}", topic: "[💬 {fromName} im Raum {topicName}]\n{body}", notice: "[📌 Hinweis]\n{envelope}" },
+	participantNames: { kemal: "Kemal Yildiz" },
+	topicNames: { "buero-yildiz": "Büro Yildiz" },
+};
+
 describe("commandDelivery", () => {
 	test("runs the command with the placeholders filled in and the envelope on stdin", async () => {
 		const { ran, run } = fakeRunner();
@@ -46,6 +52,15 @@ describe("commandDelivery", () => {
 		const { ran, run } = fakeRunner();
 		await commandDelivery({ command: "notify", args: ["{subject}"] }, {}, run)(busMessage(entry(1)));
 		expect(ran[0].options?.input).toBeUndefined();
+	});
+
+	test("{text} puts the rendered entry into an argument, stdin text pipes it", async () => {
+		const { ran, run } = fakeRunner();
+		const message = busMessage(entry(5, { from: "kemal", body: "Hast du kurz Zeit?" }));
+		await commandDelivery({ command: "orca", args: ["agent", "send", "orca_session_id:${SESSION}", "{text}"], ...CHAT }, ENV, run)(message);
+		await commandDelivery({ command: "orca", args: [], stdin: "text", ...CHAT }, ENV, run)(message);
+		expect(ran[0].args).toEqual(["agent", "send", "orca_session_id:s-1", "[✉️ Nachricht von Kemal Yildiz]\nHast du kurz Zeit?"]);
+		expect(ran[1].options?.input).toBe("[✉️ Nachricht von Kemal Yildiz]\nHast du kurz Zeit?");
 	});
 
 	test("a non-zero exit rejects with the code and the command's stderr", async () => {
