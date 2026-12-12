@@ -38,9 +38,38 @@ describe("parseConfig", () => {
 	test("a malformed delivery is named key by key", () => {
 		expect(parseConfig({ ...BASE, delivery: { command: "", args: ["a", 1], stdin: "all" } }, ENV)).toEqual({
 			kind: "invalid",
-			problems: ["delivery.command: a non-empty string is required", "delivery.args: a list of strings is required", 'delivery.stdin: only "body" is supported'],
+			problems: ["delivery.command: a non-empty string is required", "delivery.args: a list of strings is required", 'delivery.stdin: "body" or "text" is required'],
 		});
 		expect(parseConfig({ ...BASE, delivery: "orca" }, ENV)).toEqual({ kind: "invalid", problems: ["delivery: an object is required"] });
+	});
+
+	test("a chat delivery takes text templates and names", () => {
+		const delivery = {
+			command: "orca",
+			args: ["agent", "send", "orca_session_id:${SESSION}", "{text}"],
+			text: { direct: "[✉️ {fromName}]\n{body}", topic: "[💬 {fromName} in {topicName}]\n{body}", notice: "{envelope}" },
+			participantNames: { kemal: "Kemal Yildiz" },
+			topicNames: { lab: "Labor" },
+		};
+		expect(parseConfig({ ...BASE, delivery }, ENV)).toMatchObject({ kind: "valid", config: { delivery } });
+		expect(parseConfig({ ...BASE, delivery: { command: "orca", stdin: "text", text: delivery.text } }, ENV)).toMatchObject({ kind: "valid", config: { delivery: { stdin: "text" } } });
+	});
+
+	test("{text} or stdin text without templates is refused, as are incomplete templates and malformed names", () => {
+		expect(parseConfig({ ...BASE, delivery: { command: "orca", args: ["{text}"] } }, ENV)).toEqual({
+			kind: "invalid",
+			problems: ['delivery.text: required when the delivery uses "{text}" or stdin "text"'],
+		});
+		expect(parseConfig({ ...BASE, delivery: { command: "orca", stdin: "text", text: { direct: "x", topic: "", room: "y" }, participantNames: { a: 1 }, topicNames: [] } }, ENV)).toEqual({
+			kind: "invalid",
+			problems: [
+				"delivery.text.room: unknown key",
+				"delivery.text.topic: a non-empty string is required",
+				"delivery.text.notice: a non-empty string is required",
+				"delivery.participantNames: an object of non-empty strings is required",
+				"delivery.topicNames: an object of non-empty strings is required",
+			],
+		});
 	});
 
 	test("a delivery that names an unset environment variable is refused, naming it", () => {
