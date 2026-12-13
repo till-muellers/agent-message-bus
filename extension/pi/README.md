@@ -58,7 +58,7 @@ The key `agent-message-bus` in pi's `settings.json`, like any pi extension's set
 
 Order for the url and the token: the settings, then the environment variable. `AGENT_BUS_URL` and `AGENT_BUS_TOKEN` are read once when pi loads the package and removed from the environment, so commands the agent runs do not see them.
 
-Without the key and without the variables the package stays silent. A key with problems is reported once per problem (`agent-message-bus.<key>: …`, never a value) and the package stays inactive, as it does when the server rejects the token, when `bus_whoami` names another agent or another space, or when the server is too old. A server that does not answer is retried (1 s doubling to 30 s).
+Without the key and without the variables the package stays silent. In a run without tools (`pi --no-tools`, such as Orca's nightly tidy-up of a bot) it stays off the bus without a notice: no request, no stream, so the agent's session that can answer keeps the inbox; `/agent-message-bus` says so. A key with problems is reported once per problem (`agent-message-bus.<key>: …`, never a value) and the package stays inactive, as it does when the server rejects the token, when `bus_whoami` names another agent or another space, or when the server is too old. A server that does not answer is retried (1 s doubling to 30 s).
 
 ### `/agent-message-bus`
 

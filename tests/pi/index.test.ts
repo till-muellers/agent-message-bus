@@ -97,6 +97,20 @@ describe("settings", () => {
 		expect(callsTo(b, "/v1/inbox/stream")[0].auth).toBe("Bearer amb_m_env");
 	});
 
+	test("a run without tools (--no-tools) stays off the bus: no request, no stream, no inbox, companions refused", async () => {
+		const b = bus();
+		const fake = await started({ noTools: true }, b);
+		await Bun.sleep(5);
+		expect(b.calls).toEqual([]);
+		expect(fake.tools.size).toBe(0);
+		expect(fake.notices).toEqual([]);
+		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+		fake.events.emit("agent-bus:call", { tool: "bus_send_direct", args: { to: "worker-2", body: "x" }, resolve, reject });
+		await expect(promise).rejects.toThrow("the bus extension is not active");
+		await fake.commands.get("agent-message-bus")?.handler("", fake.ctx);
+		expect(fake.notices.at(-1)?.message).toStartWith("agent-message-bus: inactive, this run has no tools (--no-tools)\n");
+	});
+
 	test("a token of another agent keeps the extension inactive with a notice naming both", async () => {
 		const b = bus({ tools: { bus_whoami: () => Response.json({ result: { ...MEMBER, name: "worker-2" } }) } });
 		const fake = await started({}, b);
