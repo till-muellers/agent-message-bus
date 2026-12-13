@@ -18,7 +18,12 @@ export interface FakePiOptions {
 	idle?: boolean;
 	trusted?: boolean;
 	events?: FakeEvents;
+	/** A run started with `--no-tools`: pi configures no tool, so `pi.getAllTools()` is empty. */
+	noTools?: boolean;
 }
+
+/** pi's built-in tools, configured in every run but a `--no-tools` one. */
+const BUILTIN_TOOLS = ["read", "bash", "edit", "write"];
 
 /** A sent custom message with the options it was sent with. */
 export interface Sent {
@@ -67,6 +72,7 @@ export function fakePi(options: FakePiOptions = {}) {
 			return structuredClone(state.settings);
 		},
 		getActiveTools: live("pi.getActiveTools", () => [...active]),
+		getAllTools: live("pi.getAllTools", () => (options.noTools ? [] : [...BUILTIN_TOOLS, ...tools.keys()].map(name => ({ name })))),
 		setActiveTools: live("pi.setActiveTools", (names: string[]) => {
 			active.clear();
 			for (const name of names) if (tools.has(name)) active.add(name);

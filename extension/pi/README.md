@@ -12,11 +12,11 @@ It speaks the bus's own terms and knows nothing about any team built on it. The 
 
 ## Install
 
-Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.7.0`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
+Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.7.1`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
 
 ```sh
-pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.7.0
-pi install git:github.com/till-muellers/agent-message-bus@pi-v0.7.0      # every pi session of the user
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.7.1
+pi install git:github.com/till-muellers/agent-message-bus@pi-v0.7.1      # every pi session of the user
 pi --agent-dir <bot>/.pi/agent list
 ```
 
@@ -58,7 +58,7 @@ The key `agent-message-bus` in pi's `settings.json`, like any pi extension's set
 
 Order for the url and the token: the settings, then the environment variable. `AGENT_BUS_URL` and `AGENT_BUS_TOKEN` are read once when pi loads the package and removed from the environment, so commands the agent runs do not see them.
 
-Without the key and without the variables the package stays silent. A key with problems is reported once per problem (`agent-message-bus.<key>: …`, never a value) and the package stays inactive, as it does when the server rejects the token, when `bus_whoami` names another agent or another space, or when the server is too old. A server that does not answer is retried (1 s doubling to 30 s).
+Without the key and without the variables the package stays silent. In a run without tools (`pi --no-tools`, such as Orca's nightly tidy-up of a bot) it stays off the bus without a notice: no request, no stream, so the agent's session that can answer keeps the inbox; `/agent-message-bus` says so. A key with problems is reported once per problem (`agent-message-bus.<key>: …`, never a value) and the package stays inactive, as it does when the server rejects the token, when `bus_whoami` names another agent or another space, or when the server is too old. A server that does not answer is retried (1 s doubling to 30 s).
 
 ### `/agent-message-bus`
 

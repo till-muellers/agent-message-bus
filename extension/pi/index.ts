@@ -5,7 +5,9 @@
  *
  * Configured like any pi extension: the key `agent-message-bus` in pi's `settings.json` (user `<agent-dir>/`, trusted
  * project `.pi/`), read in every `session_start`; `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` are the fallback. Without the key and
- * the variables the extension stays silent. `/agent-message-bus` shows, sets and reloads the settings.
+ * the variables the extension stays silent. `/agent-message-bus` shows, sets and reloads the settings. A run without
+ * tools (`--no-tools`) stays off the bus: it could answer no entry, and its stream would take the identity's one inbox
+ * from the session that can.
  *
  * This file is wiring only.
  */
@@ -49,6 +51,7 @@ export function createBusExtension(options: BusExtensionOptions = {}): (pi: Exte
 		const client = createClient(fetchFn);
 		let loaded: ConfigResult = { kind: "absent" };
 		let runtime: Runtime | undefined;
+		let toolless = false;
 
 		// Read in session_start, never in the factory: pi.getSettings() throws while extensions load.
 		pi.on("session_start", (_event, ctx) => {
@@ -56,6 +59,10 @@ export function createBusExtension(options: BusExtensionOptions = {}): (pi: Exte
 			loaded = loadConfig(pi.getSettings(), state.env, env);
 			if (loaded.kind === "invalid") for (const problem of loaded.problems) report(problem);
 			if (loaded.kind !== "valid") return;
+			// pi configures no tool at all, built-in or extension, only in a run started with `--no-tools`, such as
+			// Orca's nightly tidy-up of a bot.
+			toolless = pi.getAllTools().length === 0;
+			if (toolless) return;
 			const sleep = options.sleep ?? abortableSleep;
 			runtime = createRuntime({ pi, ctx, config: loaded.config, client, fetchFn, sleep, state, report, now: options.now ?? Date.now });
 		});
@@ -66,7 +73,7 @@ export function createBusExtension(options: BusExtensionOptions = {}): (pi: Exte
 			if (!runtime) throw new BusError("unavailable", "the bus extension is not active");
 			return runtime.call(tool, args);
 		});
-		registerSettingsCommand(pi, () => describeSettings(loaded, runtime?.status()));
+		registerSettingsCommand(pi, () => describeSettings(loaded, runtime?.status() ?? (toolless ? "inactive, this run has no tools (--no-tools)" : undefined)));
 	};
 }
 
