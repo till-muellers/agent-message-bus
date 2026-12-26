@@ -186,7 +186,7 @@ git branch -d release/X.Y.Z
 
 The pi package has its own version and needs no server release: it runs with every server whose protocol is at least `MIN_SERVER_PROTOCOL`.
 
-1. In the pull request into `develop`: set `version` in `extension/pi/package.json` (SemVer), add its `CHANGELOG.md` entry, set the tag `pi-vX.Y.Z` in the install commands of its README, run `bun run bundle`. `tests/pi/package.test.ts` and `tests/bundle.test.ts` fail while one of them is missing.
+1. In the pull request into `develop`: set `version` in `extension/pi/package.json` (SemVer), add its `CHANGELOG.md` entry, set the tag `pi-vX.Y.Z` in the install commands of its README, run `bun run bundle`. `tests/pi/package.test.ts` checks that changelog and README name the package's version, `tests/bundle.test.ts` that the bundle is fresh.
 2. After the merge, cut the **package-root tag** `pi-vX.Y.Z` from the merge commit: a commit whose tree is `extension/pi/` alone, because pi installs a git source as a whole repository and finds a package only at its root. It starts no workflow (`release.yml` runs on `v*`) and never moves; users install the new tag with the same `pi install` command.
 
 ```sh
