@@ -26,7 +26,8 @@
 		]
 	},
 	"workspaces": [
-		"extension/pi"
+		"extension/pi",
+		"extension/opencode"
 	],
 	"files": [
 		"extension",

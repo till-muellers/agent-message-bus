@@ -1076,15 +1076,15 @@ async function conflictWarning(client, active) {
 }
 
 // extension/client/delivery/inbox-runner.ts
-function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onRejected }) {
+function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onConflict = warn, onRejected }) {
   let loop;
   let streamed;
   let open = false;
-  async function onConflict() {
+  async function conflicted() {
     onState?.("conflict");
     const current = getActive();
     if (current)
-      warn(await conflictWarning(client, current));
+      onConflict(await conflictWarning(client, current));
   }
   return {
     start(sink) {
@@ -1105,7 +1105,7 @@ function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, o
           onState?.("connected");
       };
       const onRetry = () => onState?.("retrying");
-      runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict, onStream, onRetry }).catch((error) => warn(errorMessage(error)));
+      runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict: conflicted, onStream, onRetry }).catch((error) => warn(errorMessage(error)));
     },
     stop() {
       loop?.abort();
@@ -1210,6 +1210,7 @@ function createSessionInbox(deps) {
         deps.opened();
       deps.connection(state);
     },
+    onConflict: deps.conflict,
     onRejected: deps.rejected
   });
   return {
@@ -1302,7 +1303,11 @@ function createBusSession(deps) {
   const abort = new AbortController;
   const report = (message) => {
     if (!abort.signal.aborted)
-      host.report(message);
+      host.report(message, false);
+  };
+  const reportPassing = (message) => {
+    if (!abort.signal.aborted)
+      host.report(message, true);
   };
   const credentials = { url: config.serverUrl, token: config.token };
   let active = false;
@@ -1313,7 +1318,7 @@ function createBusSession(deps) {
   const identity = createIdentityCache({ client, getActive });
   const envelope = envelopeOptions(config);
   const toolRuns = { envelope, call };
-  const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), report);
+  const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), reportPassing);
   const withGuide = config.guide === "server" && config.exposure === "direct";
   const connection = (next) => {
     state = next;
@@ -1324,7 +1329,8 @@ function createBusSession(deps) {
     client,
     getActive,
     notActive,
-    warn: report,
+    warn: reportPassing,
+    conflict: report,
     envelope,
     connection,
     unseen: config.staleTopicMessages === "ack-unseen" ? staleTopic(deps.state) : undefined,

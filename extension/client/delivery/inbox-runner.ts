@@ -24,6 +24,8 @@ export interface InboxRunnerOptions {
 	prepare?: InboxLoopOptions["prepare"];
 	/** The stream opened, another session holds it, or the loop waits to retry. */
 	onState?: (state: Exclude<ConnectionState, "logged-out">) => void;
+	/** Another session holds the stream; default `warn`. */
+	onConflict?: (warning: string) => void;
 	/** The server rejected the token (401/403): the loop has stopped for good. */
 	onRejected?: () => void;
 }
@@ -36,14 +38,14 @@ export interface InboxRunner {
 	isOpen(): boolean;
 }
 
-export function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onRejected }: InboxRunnerOptions): InboxRunner {
+export function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onConflict = warn, onRejected }: InboxRunnerOptions): InboxRunner {
 	let loop: AbortController | undefined;
 	let streamed: StartSink | undefined;
 	let open = false;
-	async function onConflict(): Promise<void> {
+	async function conflicted(): Promise<void> {
 		onState?.("conflict");
 		const current = getActive();
-		if (current) warn(await conflictWarning(client, current));
+		if (current) onConflict(await conflictWarning(client, current));
 	}
 	return {
 		start(sink) {
@@ -62,7 +64,7 @@ export function createInboxRunner({ client, getActive, warn, sleep, prepare, onS
 				if (isOpen) onState?.("connected");
 			};
 			const onRetry = () => onState?.("retrying");
-			void runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict, onStream, onRetry }).catch(error =>
+			void runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict: conflicted, onStream, onRetry }).catch(error =>
 				warn(errorMessage(error)),
 			);
 		},

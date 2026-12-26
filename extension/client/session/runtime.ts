@@ -63,7 +63,10 @@ export function createBusSession(deps: BusSessionDeps): BusSession {
 	const abort = new AbortController();
 	// After `stop` the harness may have dropped the session: late results of the start or the stream stay silent.
 	const report = (message: string): void => {
-		if (!abort.signal.aborted) host.report(message);
+		if (!abort.signal.aborted) host.report(message, false);
+	};
+	const reportPassing = (message: string): void => {
+		if (!abort.signal.aborted) host.report(message, true);
 	};
 	const credentials: ActiveCredentials = { url: config.serverUrl, token: config.token };
 	let active = false;
@@ -74,7 +77,7 @@ export function createBusSession(deps: BusSessionDeps): BusSession {
 	const identity = createIdentityCache({ client, getActive });
 	const envelope = envelopeOptions(config);
 	const toolRuns = { envelope, call };
-	const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), report);
+	const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), reportPassing);
 	// The guide names the bus tools, so a model that has none (`deferred` exposure) never gets it.
 	const withGuide = config.guide === "server" && config.exposure === "direct";
 	const connection = (next: ConnectionState): void => {
@@ -86,7 +89,8 @@ export function createBusSession(deps: BusSessionDeps): BusSession {
 		client,
 		getActive,
 		notActive,
-		warn: report,
+		warn: reportPassing,
+		conflict: report,
 		envelope,
 		connection,
 		unseen: config.staleTopicMessages === "ack-unseen" ? staleTopic(deps.state) : undefined,

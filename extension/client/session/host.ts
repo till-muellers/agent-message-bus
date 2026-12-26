@@ -25,6 +25,6 @@ export interface BusHost {
 	connection(state: ConnectionState): void;
 	/** What only sessions of this harness need to know, for the context block. */
 	contextLines(space: string, exposure: "direct" | "deferred"): string[];
-	/** Shows a problem to whoever looks after the agent. */
-	report(message: string): void;
+	/** Shows a problem to whoever looks after the agent. A `passing` one, such as a lost connection, needs nobody to fix it. */
+	report(message: string, passing: boolean): void;
 }
