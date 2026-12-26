@@ -17,17 +17,20 @@ export interface EntryMessage {
 	metadata: Record<typeof EXTENSION_NAME, { entryIds: number[] }>;
 }
 
-/** An id opencode has used in one session is refused in another, so the session is part of it. */
-function messageId({ serverUrl, space, name }: BusConfig, sessionID: string, entryId: number): string {
-	const connection = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID])).digest("hex");
-	return `msg_bus${connection.slice(0, 16)}_${entryId}`;
+/**
+ * An id opencode has used in one session is refused in another, so the session is part of it. `createdAt` tells apart
+ * entries of a bus whose database was recreated, where the entry ids start again; a replayed entry keeps it.
+ */
+function messageId({ serverUrl, space, name }: BusConfig, sessionID: string, { id, createdAt }: Entry): string {
+	const hash = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID, createdAt])).digest("hex");
+	return `msg_bus${hash.slice(0, 16)}_${id}`;
 }
 
 export function entryMessages(config: BusConfig, sessionID: string, message: BusMessage): EntryMessage[] {
 	const { entries } = message.details;
 	return entries.map(entry => ({
 		entry,
-		id: messageId(config, sessionID, entry.id),
+		id: messageId(config, sessionID, entry),
 		text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
 		description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
 		metadata: { [EXTENSION_NAME]: { entryIds: [entry.id] } },

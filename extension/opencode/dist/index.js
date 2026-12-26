@@ -8875,15 +8875,15 @@ function turnLines(space, exposure) {
 }
 // extension/opencode/adapter/messages.ts
 import { createHash } from "node:crypto";
-function messageId({ serverUrl, space, name }, sessionID, entryId) {
-  const connection = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID])).digest("hex");
-  return `msg_bus${connection.slice(0, 16)}_${entryId}`;
+function messageId({ serverUrl, space, name }, sessionID, { id, createdAt }) {
+  const hash = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID, createdAt])).digest("hex");
+  return `msg_bus${hash.slice(0, 16)}_${id}`;
 }
 function entryMessages(config, sessionID, message) {
   const { entries } = message.details;
   return entries.map((entry) => ({
     entry,
-    id: messageId(config, sessionID, entry.id),
+    id: messageId(config, sessionID, entry),
     text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
     description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
     metadata: { [EXTENSION_NAME]: { entryIds: [entry.id] } }

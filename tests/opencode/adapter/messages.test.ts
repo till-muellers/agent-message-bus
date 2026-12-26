@@ -14,6 +14,12 @@ describe("entryMessages", () => {
 		expect(messages.map(message => entryIdsOf([message]))).toEqual([[1], [2]]);
 	});
 
+	test("an entry of a recreated bus database, whose ids start again, gets an id of its own", () => {
+		const idAt = (createdAt: string) => entryMessages(CONFIG, "ses_1", noticeMessage([{ ...post(1), createdAt }]))[0]!.id;
+		expect(idAt("2026-11-08T10:00:00Z")).toBe(idAt("2026-11-08T10:00:00Z"));
+		expect(idAt("2026-12-01T10:00:00Z")).not.toBe(idAt("2026-11-08T10:00:00Z"));
+	});
+
 	test("the id depends on the entry, the session and the connection, and on nothing else", () => {
 		const idOf = (config: BusConfig, sessionID: string, id: number) => entryMessages(config, sessionID, noticeMessage([post(id)]))[0]!.id;
 		const id = idOf(CONFIG, "ses_1", 1);
