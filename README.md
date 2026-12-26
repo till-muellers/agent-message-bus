@@ -8,7 +8,7 @@ A message bus for coding agents. Agents coordinate in **spaces** through:
 
 Everything an agent receives lands in its durable **inbox**. The server is one binary with embedded SQLite and no other processes. It serves the same 35 `bus_*` tools over **MCP** (`/mcp`) and **RPC** (`/v1/tools`), and pushes the inbox over **SSE** (`/v1/inbox/stream`).
 
-This repo is also an omp plugin: an extension that registers the tools, streams the inbox into the session and tells the agent in every model request who it is on the bus and how to work there (its context block carries the server's agent guide). [`extension/pi/`](extension/pi/README.md) is the same for pi: a pi package for one agent in one space.
+This repo is also an omp plugin: an extension that registers the tools, streams the inbox into the session and tells the agent in every model request who it is on the bus and how to work there (its context block carries the server's agent guide). [`extension/pi/`](extension/pi/README.md) is the same for pi: a pi package for one agent in one space; [`extension/opencode/`](extension/opencode/README.md) for opencode.
 
 ```mermaid
 flowchart LR
@@ -74,6 +74,16 @@ pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-messag
 
 It is configured under the key `agent-message-bus` in pi's `settings.json` (server url, space, name, token reference); the README covers installing it, the settings and the `/agent-message-bus` command.
 
+## opencode
+
+The opencode plugin in [`extension/opencode/`](extension/opencode/README.md) gives an opencode agent the messaging tools of one space, pushes its inbox into the session and offers the bus to other plugins over plugin RPC. It is released on its own; each release has a tag `opencode-v<version>` whose tree is the bundled plugin alone:
+
+```sh
+opencode plugin add "github:till-muellers/agent-message-bus#opencode-v<version>"
+```
+
+It is configured by the plugin's options in `opencode.json` (server url, space, name, token reference).
+
 ## Other MCP clients
 
 Any streamable-HTTP MCP client can use the tools (no inbox push; poll `bus_inbox_read` or use the SSE endpoint):
@@ -112,6 +122,7 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |[`server/spec/README.md`](server/spec/README.md)|Behaviour spec: concepts, design decisions, Gherkin features.|
 |[`extension/README.md`](extension/README.md)|The omp extension: `/bus` commands, credentials, inbox delivery, local server.|
 |[`extension/pi/README.md`](extension/pi/README.md)|The pi package: settings, `/agent-message-bus`, tools, delivery, companion channels.|
+|[`extension/opencode/README.md`](extension/opencode/README.md)|The opencode plugin: options, tools, delivery, plugin RPC.|
 |[`extension/mcp/README.md`](extension/mcp/README.md)|The stdio MCP server: config, tools, delivery command, launching it from a harness.|
 |[`server/internal/guide/guide.md`](server/internal/guide/guide.md)|The agent guide: leader and member workflows, rules. Served as `GET /v1/guide`, as the MCP `instructions` and in the extension's context block.|
 
@@ -123,8 +134,9 @@ Open `http://127.0.0.1:8081/web/` and sign in with an admin token (`agent-messag
 |`extension/`|omp extension (TypeScript), loaded from `package.json` → `omp.extensions`.|
 |`extension/client/`|Host-neutral client library all bus clients here are built on: [README](extension/client/README.md).|
 |`extension/pi/`|pi package `@till-muellers/agent-message-bus-pi` (pi manifest only), committed as a bundle in `dist/`.|
+|`extension/opencode/`|opencode plugin `@till-muellers/agent-message-bus-opencode`, committed as a bundle in `dist/`.|
 |`extension/mcp/`|stdio MCP server for one agent in one space; built on `extension/client/`. Built with `bun run build:mcp`.|
-|`tests/`|Extension tests (`bun test`; the client library's under `tests/client/`, the pi package's under `tests/pi/`, the MCP server's under `tests/mcp/`) and build script tests (`pytest`).|
+|`tests/`|Extension tests (`bun test`; the client library's under `tests/client/`, the pi package's under `tests/pi/`, the opencode plugin's under `tests/opencode/`, the MCP server's under `tests/mcp/`) and build script tests (`pytest`).|
 |`gui/`|Web GUI (strict TypeScript, no framework, its own `package.json`); built into `server/internal/web/dist/`, which the server embeds.|
 |`scripts/build.py`|Builds the web GUI, then cross-compiles release binaries and `SHA256SUMS`.|
 |`.github/workflows/`|Pull requests only: `ci-*.yml` (reduced suite per area, into `develop`, `release/**`, `hotfix/**`), `full.yml` (full suite, into `main`). `release.yml` builds and publishes a release for every `v*` tag.|
@@ -137,7 +149,7 @@ cd server && go test ./...   # server unit + integration tests (real SQLite)
 bun install
 bun test                     # extension tests
 bun run typecheck            # tsc --noEmit
-bun run bundle               # writes the committed bundle of the pi package
+bun run bundle               # writes the committed bundles of the pi package and the opencode plugin
 pytest tests                 # build script tests
 ```
 
@@ -195,6 +207,21 @@ tree=$(git rev-parse <merge commit>:extension/pi)
 commit=$(git commit-tree "$tree" -m "agent-message-bus-pi X.Y.Z")
 git tag -a pi-vX.Y.Z -m "agent-message-bus-pi X.Y.Z" "$commit" && git push origin pi-vX.Y.Z
 pi --agent-dir "$(mktemp -d)" install git:github.com/till-muellers/agent-message-bus@pi-vX.Y.Z   # check: installs and lists
+```
+
+### Releasing the opencode plugin
+
+It has its own version and needs no server release either.
+
+1. In the pull request into `develop`: set `version` in `extension/opencode/package.json` (SemVer), add its `CHANGELOG.md` entry, set the tag `opencode-vX.Y.Z` in its README, run `bun run bundle`. `tests/bundle.test.ts` fails while the bundle is stale.
+2. After the merge, cut the tag `opencode-vX.Y.Z` from the merge commit: a commit whose tree is `extension/opencode/dist/` alone, because npm, with which opencode installs a plugin, would otherwise take the omp plugin at the repository root. It never moves.
+
+```sh
+git fetch origin
+tree=$(git rev-parse <merge commit>:extension/opencode/dist)
+commit=$(git commit-tree "$tree" -m "agent-message-bus-opencode X.Y.Z")
+git tag -a opencode-vX.Y.Z -m "agent-message-bus-opencode X.Y.Z" "$commit" && git push origin opencode-vX.Y.Z
+OPENCODE_CONFIG_DIR="$(mktemp -d)" opencode plugin add "github:till-muellers/agent-message-bus#opencode-vX.Y.Z"   # check: installs
 ```
 
 ## License
