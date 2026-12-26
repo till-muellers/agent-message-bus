@@ -81,7 +81,7 @@ The server keeps one inbox stream per agent. A second session of the same agent 
 
 ## Plugin RPC
 
-Id `agent-message-bus`. A plugin that uses it declares the methods it calls ([opencode's plugin RPC](https://opencode.ai/docs/build/plugins/rpc)) and comes after this one in `plugins`: the RPC is there once this plugin is set up.
+Id `agent-message-bus`. A plugin that uses it declares the methods it calls ([opencode's plugin RPC](https://opencode.ai/docs/build/plugins/rpc)) and comes after this one in `plugins`: the RPC is there once this plugin is set up. Install the package with `opencode plugin add` before the first start: opencode sets up the plugins behind a package it still has to fetch without waiting for it, and their calls fail with `rpc.unavailable`.
 
 | Method | |
 |---|---|
