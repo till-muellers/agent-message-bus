@@ -1,12 +1,11 @@
 /**
- * The adapter's settings (`specs/pi-adapter/analysis.md` §2, harness cookbook `recipes/pi/plugin-config.md`): one key,
- * `agent-message-bus`, in pi's own `settings.json`, read from `pi.getSettings()`, which already merged project over user
- * and left an untrusted project out. A pure function of the settings and the environment, so tests feed it pi's own
- * `SettingsManager`.
+ * The settings of a bus session, the same object in every harness: where it is kept (a key `agent-message-bus`, a
+ * plugin's options) and how files are merged is the harness's.
  */
 import { type Static, Type } from "typebox";
 import { Compile } from "typebox/compile";
-import { trimUrl } from "../../client/bus/credentials.ts";
+import { trimUrl } from "../bus/credentials.ts";
+import type { EnvelopeOptions } from "../render/envelope.ts";
 import { LEDGER_TOOLS, type LedgerTool } from "./ledger.ts";
 import type { BusEnvFallback } from "./process-state.ts";
 
@@ -29,7 +28,7 @@ export const SettingsSchema = Type.Object(
 export type BusSettings = Static<typeof SettingsSchema>;
 export const validateSettings = Compile(SettingsSchema);
 
-/** The effective configuration of an active adapter. */
+/** The effective configuration of a session. */
 export interface BusConfig {
 	serverUrl: string;
 	space: string;
@@ -46,7 +45,7 @@ export interface BusConfig {
 /** No key and no fallback (silent), a key with problems (one warning each), or a configuration to start with. */
 export type ConfigResult = { kind: "absent" } | { kind: "invalid"; problems: string[] } | { kind: "valid"; config: BusConfig };
 
-/** The schema's verdict on a value of the key: one `agent-message-bus.<path>: <message>` per problem, never a value. */
+/** The schema's verdict on the settings: one `agent-message-bus.<path>: <message>` per problem, never a value. */
 export function schemaProblems(raw: unknown): string[] {
 	const problems: string[] = [];
 	for (const error of validateSettings.Errors(raw)) {
@@ -59,9 +58,8 @@ export function schemaProblems(raw: unknown): string[] {
 }
 
 /**
- * pi's config-value syntax (`dist/core/resolve-config-value.js`, not exported in pi 1.7.0) without `!command`:
- * `$NAME` and `${NAME}` interpolate, `$$` and `$!` escape, anything else is literal. Returns the value, or the names of
- * the variables that are unset or empty, which leave the whole value unresolved as in pi.
+ * `$NAME` and `${NAME}` interpolate, `$$` and `$!` escape, anything else is literal, as in pi's config values. Returns
+ * the value, or the names of the variables that are unset or empty, which leave the whole value unresolved.
  */
 export function resolveConfigValue(value: string, env: NodeJS.ProcessEnv): { value: string } | { missing: string[] } {
 	const missing: string[] = [];
@@ -122,12 +120,17 @@ function configOf(values: BusSettings, fallback: BusEnvFallback, env: NodeJS.Pro
 	};
 }
 
+/** How the envelopes of the session's entries end: hints leave the space out, because every call fills it in. */
+export function envelopeOptions({ replyHints }: Pick<BusConfig, "replyHints">): EnvelopeOptions {
+	return { spaceInHints: false, replyHints };
+}
+
 /**
- * The configuration from pi's merged settings. `fallback` holds `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` as captured at load;
- * `env` resolves `$VAR` references, the captured variables included.
+ * The configuration from the settings object, `undefined` when there is none. `fallback` holds
+ * `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` as captured at load; `env` resolves `$VAR` references, the captured variables
+ * included.
  */
-export function loadConfig(settings: object, fallback: BusEnvFallback, env: NodeJS.ProcessEnv): ConfigResult {
-	const raw: unknown = (settings as Record<string, unknown>)[EXTENSION_NAME];
+export function loadConfig(raw: unknown, fallback: BusEnvFallback, env: NodeJS.ProcessEnv): ConfigResult {
 	if (raw === undefined && fallback.url === undefined && fallback.token === undefined) return { kind: "absent" };
 	const values = raw ?? {};
 	if (!validateSettings.Check(values)) return { kind: "invalid", problems: schemaProblems(values) };

@@ -1,34 +1,31 @@
 /**
- * The inbox of one adapter runtime (`specs/pi-adapter/analysis.md` §4): one ledger, the stream that fills it, the acks
- * that follow consumption and what the local `bus_wait` waits with. pi has no interruptible tool, so the ledger ends a
- * waiting `bus_wait` itself when it hands another entry over. Each entry enters pi with the mechanism of `mechanisms.ts`
- * and is published on `agent-bus:entry`.
+ * The inbox of one bus session: one ledger, the stream that fills it, the acks that follow consumption and what the
+ * local `bus_wait` waits with. The ledger ends a waiting `bus_wait` itself when it hands another entry over, because a
+ * harness may deliver nothing while a tool runs.
  */
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { BusClient } from "../../client/bus/client.ts";
-import type { ActiveCredentials } from "../../client/bus/credentials.ts";
-import type { Entry } from "../../client/bus/entry.ts";
-import { createAcker } from "../../client/delivery/acker.ts";
-import type { BusEvents } from "../../client/delivery/bus-events.ts";
-import { serverWait, type WaitArgs, type WaitDeps } from "../../client/delivery/bus-wait.ts";
-import type { SessionPhase } from "../../client/delivery/delivery-class.ts";
-import { createInboxLedger } from "../../client/delivery/inbox-ledger.ts";
-import type { InboxLoopOptions } from "../../client/delivery/inbox-loop.ts";
-import { createInboxRunner } from "../../client/delivery/inbox-runner.ts";
-import { createSenderReach, participantsReader } from "../../client/delivery/sender-reach.ts";
-import type { EnvelopeOptions } from "../../client/render/envelope.ts";
-import { piMechanism } from "./mechanisms.ts";
+import type { BusClient } from "../bus/client.ts";
+import type { ActiveCredentials } from "../bus/credentials.ts";
+import type { Entry } from "../bus/entry.ts";
+import { createAcker } from "../delivery/acker.ts";
+import type { ConnectionState } from "../delivery/bus-events.ts";
+import { serverWait, type WaitArgs, type WaitDeps } from "../delivery/bus-wait.ts";
+import { createInboxLedger } from "../delivery/inbox-ledger.ts";
+import type { InboxLoopOptions } from "../delivery/inbox-loop.ts";
+import { createInboxRunner } from "../delivery/inbox-runner.ts";
+import { createSenderReach, participantsReader } from "../delivery/sender-reach.ts";
+import type { EnvelopeOptions } from "../render/envelope.ts";
+import type { BusHost } from "./host.ts";
 
-export interface PiInboxDeps {
-	pi: Pick<ExtensionAPI, "sendMessage">;
+export interface SessionInboxDeps {
+	host: Pick<BusHost, "phase" | "handOver" | "entry">;
 	client: BusClient;
 	getActive(): ActiveCredentials | undefined;
 	/** The error a call without credentials fails with. */
 	notActive(): Error;
 	warn(message: string): void;
-	phase(): SessionPhase;
 	envelope: EnvelopeOptions;
-	events: BusEvents;
+	/** The stream opened, another session holds it, or it is tried again. */
+	connection(state: ConnectionState): void;
 	/** Entries consumed unseen (`staleTopicMessages: ack-unseen`). */
 	unseen?(entry: Entry): boolean;
 	/** The stream opened. */
@@ -38,7 +35,7 @@ export interface PiInboxDeps {
 	sleep?: InboxLoopOptions["sleep"];
 }
 
-export interface PiInbox {
+export interface SessionInbox {
 	open(): void;
 	stop(): void;
 	/** A model request carried these entries. */
@@ -67,14 +64,13 @@ export function slicedForward(forward: WaitDeps["forward"], now: () => number = 
 	};
 }
 
-export function createPiInbox(deps: PiInboxDeps): PiInbox {
-	const { client, getActive, warn, events } = deps;
+export function createSessionInbox(deps: SessionInboxDeps): SessionInbox {
+	const { host, client, getActive, warn } = deps;
 	const ledger = createInboxLedger({
-		phase: deps.phase,
+		phase: () => host.phase(),
 		handOver: (message, cls, phase) => {
-			const mechanism = piMechanism(cls, phase);
-			deps.pi.sendMessage(message, mechanism);
-			for (const entry of message.details.entries) events.entry(entry, mechanism.deliverAs);
+			const deliverAs = host.handOver(message, cls, phase);
+			for (const entry of message.details.entries) host.entry(entry, deliverAs);
 		},
 		warn,
 		ack: createAcker({ client, getActive, warn }),
@@ -91,7 +87,7 @@ export function createPiInbox(deps: PiInboxDeps): PiInbox {
 		prepare: reach.mark,
 		onState: state => {
 			if (state === "connected") deps.opened();
-			events.connection(state);
+			deps.connection(state);
 		},
 		onRejected: deps.rejected,
 	});

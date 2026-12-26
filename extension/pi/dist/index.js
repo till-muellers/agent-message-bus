@@ -67,7 +67,12 @@ function createClient(fetchFn = fetch) {
     }
   };
 }
-
+// extension/client/bus/errors.ts
+function errorMessage(error) {
+  if (error instanceof BusError)
+    return `${error.code}: ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
+}
 // extension/client/bus/entry.ts
 function parseDeliveryClass(value) {
   return value === "interrupt" || value === "queue" || value === "deferred" ? value : "queue";
@@ -247,14 +252,6 @@ function createContextHandler(deps) {
     return { messages: [last, ...event.messages] };
   };
 }
-
-// extension/client/bus/errors.ts
-function errorMessage(error) {
-  if (error instanceof BusError)
-    return `${error.code}: ${error.message}`;
-  return error instanceof Error ? error.message : String(error);
-}
-
 // extension/client/delivery/bus-events.ts
 var ENTRY_CHANNEL = "agent-bus:entry";
 var CONNECTION_CHANNEL = "agent-bus:connection";
@@ -303,7 +300,18 @@ function answerCalls(events, run) {
     run(data.tool, data.args ?? {}).then(data.resolve, (error) => data.reject(error instanceof Error ? error : new Error(String(error))));
   });
 }
-
+// extension/client/delivery/delivery-class.ts
+function phaseOf(mode, idle) {
+  if (mode === "tui" || mode === "rpc")
+    return idle ? "interactive-idle" : "interactive-busy";
+  return idle ? "oneshot-idle" : "oneshot-busy";
+}
+function isBusy(phase) {
+  return phase === "interactive-busy" || phase === "oneshot-busy";
+}
+function holdable(cls) {
+  return cls === "queue";
+}
 // extension/client/bus/sse.ts
 async function* readLines(body) {
   const decoder = new TextDecoder;
@@ -437,8 +445,7 @@ async function runInboxLoop(options) {
     state.delay = Math.min(state.delay * 2, MAX_DELAY_MS);
   }
 }
-
-// extension/pi/adapter/config.ts
+// extension/client/session/config.ts
 import { Type } from "typebox";
 import { Compile } from "typebox/compile";
 
@@ -447,7 +454,7 @@ function trimUrl(url) {
   return url.replace(/\/+$/, "");
 }
 
-// extension/pi/adapter/ledger.ts
+// extension/client/session/ledger.ts
 var READ = { annotations: { readOnlyHint: true } };
 var REACHES_OTHERS = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 var IDEMPOTENT = { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } };
@@ -470,7 +477,7 @@ function isLedgerTool(name) {
 }
 var WAIT_DESCRIPTION = "Waits for an inbox entry instead of ending your turn: returns as soon as one matches, or [] after timeoutSeconds. Entries that do not match still reach you as usual; one arriving during the wait ends it early with [] and follows right after.";
 
-// extension/pi/adapter/config.ts
+// extension/client/session/config.ts
 var EXTENSION_NAME = "agent-message-bus";
 var SettingsSchema = Type.Object({
   serverUrl: Type.Optional(Type.String({ minLength: 1 })),
@@ -549,8 +556,10 @@ function configOf(values, fallback, env) {
     }
   };
 }
-function loadConfig(settings, fallback, env) {
-  const raw = settings[EXTENSION_NAME];
+function envelopeOptions({ replyHints }) {
+  return { spaceInHints: false, replyHints };
+}
+function loadConfig(raw, fallback, env) {
   if (raw === undefined && fallback.url === undefined && fallback.token === undefined)
     return { kind: "absent" };
   const values = raw ?? {};
@@ -558,21 +567,7 @@ function loadConfig(settings, fallback, env) {
     return { kind: "invalid", problems: schemaProblems(values) };
   return configOf(values, fallback, { ...env, AGENT_BUS_URL: fallback.url, AGENT_BUS_TOKEN: fallback.token });
 }
-
-// extension/pi/adapter/describe.ts
-function describeSettings(result, status) {
-  if (result.kind === "absent")
-    return `${EXTENSION_NAME}: not configured (no "${EXTENSION_NAME}" key in settings.json, no AGENT_BUS_URL or AGENT_BUS_TOKEN)`;
-  if (result.kind === "invalid")
-    return [`${EXTENSION_NAME}: inactive, the settings have problems:`, ...result.problems].join(`
-`);
-  const shown = { ...result.config, token: result.config.token ? "<set>" : "<unset>" };
-  return [`${EXTENSION_NAME}: ${status ?? "not started"}`, JSON.stringify(shown, null, 2)].join(`
-`);
-}
-
-// extension/pi/adapter/process-state.ts
-var SLOT = Symbol.for("@till-muellers/agent-message-bus-pi/process-state");
+// extension/client/session/process-state.ts
 function consumeFallback(env) {
   const fallback = {};
   if (env.AGENT_BUS_URL)
@@ -583,10 +578,74 @@ function consumeFallback(env) {
   delete env.AGENT_BUS_TOKEN;
   return fallback;
 }
-function processState(env = process.env) {
-  const slots = globalThis;
-  slots[SLOT] ??= { env: consumeFallback(env) };
-  return slots[SLOT];
+// extension/client/bus/health.ts
+var PROTOCOL_HEADER = "Agent-Bus-Protocol";
+async function probeProtocol(fetchFn, url) {
+  const response = await fetchFn(`${url.replace(/\/+$/, "")}/healthz`, { method: "GET", headers: {} });
+  if (!response.ok)
+    throw new Error(`health probe: ${response.status} ${response.statusText}`);
+  const header = response.headers.get(PROTOCOL_HEADER);
+  if (!header)
+    return;
+  const protocol = Number.parseInt(header, 10);
+  return Number.isNaN(protocol) ? undefined : protocol;
+}
+
+// extension/client/version/server-protocol.ts
+var MIN_SERVER_PROTOCOL = 2;
+function tooOld(found, url) {
+  if (found !== undefined && found >= MIN_SERVER_PROTOCOL)
+    return;
+  return `the server at ${url} is too old (protocol ${found ?? "none"}, this plugin needs ${MIN_SERVER_PROTOCOL}); upgrade the agent-message-bus server`;
+}
+
+// extension/client/connection/start.ts
+var INITIAL_DELAY_MS2 = 1000;
+var MAX_DELAY_MS2 = 30000;
+var TOKEN_REJECTED = "token rejected";
+function isWho(value) {
+  const who = value;
+  return typeof who?.name === "string" && Array.isArray(who.spaces);
+}
+function checkIdentity(config, who) {
+  if (!isWho(who))
+    return { kind: "refused", notice: "bus_whoami: unexpected result" };
+  if (who.name !== config.name)
+    return { kind: "refused", notice: `the token belongs to "${who.name}", not to the configured name "${config.name}"` };
+  const space = who.spaces.find((entry) => entry.name === config.space);
+  if (!space)
+    return { kind: "refused", notice: `"${who.name}" is not in the configured space "${config.space}"` };
+  return { kind: "confirmed", role: space.role };
+}
+async function attempt(config, deps) {
+  let protocol;
+  try {
+    protocol = await probeProtocol(deps.fetchFn, config.serverUrl);
+  } catch {
+    return "retry";
+  }
+  const refusal = tooOld(protocol, config.serverUrl);
+  if (refusal)
+    return { kind: "refused", notice: refusal };
+  try {
+    const identity = checkIdentity(config, await deps.client.callTool(config.serverUrl, config.token, "bus_whoami", {}));
+    if (identity.kind === "refused")
+      return identity;
+    return { kind: "connected", role: identity.role, tools: await deps.client.listTools(config.serverUrl, config.token) };
+  } catch (error) {
+    return isRejected(error) ? { kind: "refused", notice: TOKEN_REJECTED } : "retry";
+  }
+}
+async function startRuntime(config, deps) {
+  for (let delay = INITIAL_DELAY_MS2;!deps.signal.aborted; delay = Math.min(delay * 2, MAX_DELAY_MS2)) {
+    const outcome = await attempt(config, deps);
+    if (deps.signal.aborted)
+      break;
+    if (outcome !== "retry")
+      return outcome;
+    await deps.sleep(delay, deps.signal);
+  }
+  return { kind: "aborted" };
 }
 
 // extension/client/context/context-block.ts
@@ -648,7 +707,7 @@ function createGuide(fetchGuide, warn) {
 }
 
 // extension/client/context/identity-cache.ts
-function isWho(value) {
+function isWho2(value) {
   const who = value;
   return typeof who?.name === "string" && (who.kind === "admin" || who.kind === "leader" || who.kind === "member") && Array.isArray(who.spaces);
 }
@@ -656,7 +715,7 @@ var names = (value, keep = () => true) => Array.isArray(value) ? value.filter(ke
 async function readIdentity(client, active) {
   const call = (name, args = {}) => client.callTool(active.url, active.token, name, args);
   const who = await call("bus_whoami");
-  if (!isWho(who))
+  if (!isWho2(who))
     throw new BusError("invalid_response", "bus_whoami: unexpected result");
   const identity = { kind: who.kind, name: who.name, url: active.url, spaces: who.spaces };
   if (who.kind === "admin")
@@ -753,27 +812,6 @@ function serverWait(client, getActive, reach, notActive) {
     const result = await client.callTool(current.url, current.token, WAIT_TOOL, { ...args }, { timeoutMs, signal });
     return Array.isArray(result) ? Promise.all(result.map((entry) => reach.mark(entry))) : result;
   };
-}
-
-// extension/client/delivery/delivery-class.ts
-function phaseOf(mode, idle) {
-  if (mode === "tui" || mode === "rpc")
-    return idle ? "interactive-idle" : "interactive-busy";
-  return idle ? "oneshot-idle" : "oneshot-busy";
-}
-function isBusy(phase) {
-  return phase === "interactive-busy" || phase === "oneshot-busy";
-}
-function holdable(cls) {
-  return cls === "queue";
-}
-
-// extension/pi/adapter/host-lines.ts
-var END_TURN = "Nothing to do? End your turn: bus entries start a turn by themselves.";
-function piLines(space, exposure) {
-  if (exposure === "deferred")
-    return [END_TURN];
-  return [`${END_TURN} Use bus_wait only to wait for a specific reply.`, `Every bus tool acts in space \`${space}\`.`, "Use the bus tools, not curl."];
 }
 
 // extension/client/delivery/acker.ts
@@ -1130,21 +1168,7 @@ function participantsReader(client, getActive, notActive) {
   };
 }
 
-// extension/pi/adapter/mechanisms.ts
-var STEER_OR_WAKE = { deliverAs: "steer", triggerTurn: true };
-var STEER = { deliverAs: "steer", triggerTurn: false };
-var NEXT_TURN = { deliverAs: "nextTurn", triggerTurn: false };
-var URGENT = {
-  "interactive-busy": STEER_OR_WAKE,
-  "interactive-idle": STEER_OR_WAKE,
-  "oneshot-busy": STEER,
-  "oneshot-idle": NEXT_TURN
-};
-function piMechanism(cls, phase) {
-  return cls === "deferred" ? NEXT_TURN : URGENT[phase];
-}
-
-// extension/pi/adapter/inbox.ts
+// extension/client/session/inbox.ts
 var SLICE_SECONDS = 20;
 var SLICE_MARGIN_MS = 1e4;
 function slicedForward(forward, now = Date.now) {
@@ -1159,15 +1183,14 @@ function slicedForward(forward, now = Date.now) {
     }
   };
 }
-function createPiInbox(deps) {
-  const { client, getActive, warn, events } = deps;
+function createSessionInbox(deps) {
+  const { host, client, getActive, warn } = deps;
   const ledger = createInboxLedger({
-    phase: deps.phase,
+    phase: () => host.phase(),
     handOver: (message, cls, phase) => {
-      const mechanism = piMechanism(cls, phase);
-      deps.pi.sendMessage(message, mechanism);
+      const deliverAs = host.handOver(message, cls, phase);
       for (const entry of message.details.entries)
-        events.entry(entry, mechanism.deliverAs);
+        host.entry(entry, deliverAs);
     },
     warn,
     ack: createAcker({ client, getActive, warn }),
@@ -1185,7 +1208,7 @@ function createPiInbox(deps) {
     onState: (state) => {
       if (state === "connected")
         deps.opened();
-      events.connection(state);
+      deps.connection(state);
     },
     onRejected: deps.rejected
   });
@@ -1199,76 +1222,6 @@ function createPiInbox(deps) {
       forward: slicedForward(serverWait(client, getActive, reach, deps.notActive))
     }
   };
-}
-
-// extension/client/bus/health.ts
-var PROTOCOL_HEADER = "Agent-Bus-Protocol";
-async function probeProtocol(fetchFn, url) {
-  const response = await fetchFn(`${url.replace(/\/+$/, "")}/healthz`, { method: "GET", headers: {} });
-  if (!response.ok)
-    throw new Error(`health probe: ${response.status} ${response.statusText}`);
-  const header = response.headers.get(PROTOCOL_HEADER);
-  if (!header)
-    return;
-  const protocol = Number.parseInt(header, 10);
-  return Number.isNaN(protocol) ? undefined : protocol;
-}
-
-// extension/client/version/server-protocol.ts
-var MIN_SERVER_PROTOCOL = 2;
-function tooOld(found, url) {
-  if (found !== undefined && found >= MIN_SERVER_PROTOCOL)
-    return;
-  return `the server at ${url} is too old (protocol ${found ?? "none"}, this plugin needs ${MIN_SERVER_PROTOCOL}); upgrade the agent-message-bus server`;
-}
-
-// extension/client/connection/start.ts
-var INITIAL_DELAY_MS2 = 1000;
-var MAX_DELAY_MS2 = 30000;
-var TOKEN_REJECTED = "token rejected";
-function isWho2(value) {
-  const who = value;
-  return typeof who?.name === "string" && Array.isArray(who.spaces);
-}
-function checkIdentity(config, who) {
-  if (!isWho2(who))
-    return { kind: "refused", notice: "bus_whoami: unexpected result" };
-  if (who.name !== config.name)
-    return { kind: "refused", notice: `the token belongs to "${who.name}", not to the configured name "${config.name}"` };
-  const space = who.spaces.find((entry) => entry.name === config.space);
-  if (!space)
-    return { kind: "refused", notice: `"${who.name}" is not in the configured space "${config.space}"` };
-  return { kind: "confirmed", role: space.role };
-}
-async function attempt(config, deps) {
-  let protocol;
-  try {
-    protocol = await probeProtocol(deps.fetchFn, config.serverUrl);
-  } catch {
-    return "retry";
-  }
-  const refusal = tooOld(protocol, config.serverUrl);
-  if (refusal)
-    return { kind: "refused", notice: refusal };
-  try {
-    const identity = checkIdentity(config, await deps.client.callTool(config.serverUrl, config.token, "bus_whoami", {}));
-    if (identity.kind === "refused")
-      return identity;
-    return { kind: "connected", role: identity.role, tools: await deps.client.listTools(config.serverUrl, config.token) };
-  } catch (error) {
-    return isRejected(error) ? { kind: "refused", notice: TOKEN_REJECTED } : "retry";
-  }
-}
-async function startRuntime(config, deps) {
-  for (let delay = INITIAL_DELAY_MS2;!deps.signal.aborted; delay = Math.min(delay * 2, MAX_DELAY_MS2)) {
-    const outcome = await attempt(config, deps);
-    if (deps.signal.aborted)
-      break;
-    if (outcome !== "retry")
-      return outcome;
-    await deps.sleep(delay, deps.signal);
-  }
-  return { kind: "aborted" };
 }
 
 // extension/client/render/send-receipt.ts
@@ -1297,7 +1250,7 @@ function receiptText(kind, result) {
   return kind === "direct" ? directText(receipts) : topicText(receipts);
 }
 
-// extension/pi/adapter/tools.ts
+// extension/client/session/tools.ts
 function modelSchema(schema, role) {
   const hidden = new Set(role === "member" ? ["space", "critical"] : ["space"]);
   const properties = Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([key]) => !hidden.has(key)));
@@ -1313,25 +1266,21 @@ function resultText(tool, value, envelope) {
   const text = tool === "bus_wait" ? waitText(value, envelope) : row.send ? receiptText(row.send, value) : undefined;
   return text ?? JSON.stringify(value);
 }
-async function run(tool, body, envelope) {
+async function runTool(deps, tool, args, signal) {
   try {
-    const text = resultText(tool, await body(), envelope);
-    return { content: [{ type: "text", text }], details: undefined };
+    return resultText(tool, await deps.call(tool, args, signal), deps.envelope);
   } catch (error) {
     throw new Error(errorMessage(error), { cause: error });
   }
 }
-function definition(remote, tool, deps) {
-  const wait = tool === "bus_wait";
-  const schema = wait ? waitSchema(remote.inputSchema) : modelSchema(remote.inputSchema, deps.role);
+function definition(remote, name, deps) {
+  const wait = name === "bus_wait";
   return {
-    name: tool,
-    label: tool,
+    name,
     description: wait ? WAIT_DESCRIPTION : remote.description,
-    parameters: schema,
-    exposure: deps.exposure,
-    annotations: LEDGER[tool].annotations,
-    execute: (_toolCallId, params, signal) => run(tool, () => deps.call(tool, params, signal), deps.envelope)
+    inputSchema: wait ? waitSchema(remote.inputSchema) : modelSchema(remote.inputSchema, deps.role),
+    annotations: LEDGER[name].annotations,
+    execute: (args, signal) => runTool(deps, name, args, signal)
   };
 }
 function busTools(remote, selected, deps) {
@@ -1342,41 +1291,42 @@ function busTools(remote, selected, deps) {
   });
 }
 
-// extension/pi/adapter/runtime.ts
+// extension/client/session/runtime.ts
 var unavailable = (why) => new BusError("unavailable", why);
+var notActive = () => unavailable("the bus extension is not active");
 function staleTopic(state) {
   return (entry) => labelOf(entry).about === "topic" && state.firstStreamOpenAt !== undefined && Date.parse(entry.createdAt) < state.firstStreamOpenAt;
 }
-function createRuntime(deps) {
-  const { pi, ctx, config, client } = deps;
+function createBusSession(deps) {
+  const { config, client, host } = deps;
   const abort = new AbortController;
   const report = (message) => {
     if (!abort.signal.aborted)
-      deps.report(message);
+      host.report(message);
   };
   const credentials = { url: config.serverUrl, token: config.token };
   let active = false;
   let status = "connecting";
-  let stream;
-  let registered = [];
+  let state;
+  let offered = [];
   const getActive = () => active ? credentials : undefined;
-  const events = createBusEvents(pi.events, () => ({ agent: config.name, space: config.space }), report);
   const identity = createIdentityCache({ client, getActive });
+  const envelope = envelopeOptions(config);
+  const toolRuns = { envelope, call };
   const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), report);
   const withGuide = config.guide === "server" && config.exposure === "direct";
-  const connection = (state) => {
-    stream = state === "logged-out" ? undefined : state;
-    events.connection(state);
+  const connection = (next) => {
+    state = next;
+    host.connection(next);
   };
-  const inbox = createPiInbox({
-    pi,
+  const inbox = createSessionInbox({
+    host,
     client,
     getActive,
-    notActive: () => unavailable("the bus extension is not active"),
+    notActive,
     warn: report,
-    phase: () => phaseOf(ctx.mode, ctx.isIdle()),
-    envelope: { spaceInHints: false, replyHints: config.replyHints },
-    events: { entry: events.entry, connection },
+    envelope,
+    connection,
     unseen: config.staleTopicMessages === "ack-unseen" ? staleTopic(deps.state) : undefined,
     opened: () => void (deps.state.firstStreamOpenAt ??= deps.now()),
     rejected: () => deactivate(TOKEN_REJECTED),
@@ -1387,27 +1337,22 @@ function createRuntime(deps) {
     if (abort.signal.aborted)
       return;
     status = `inactive: ${reason}`;
-    const bus = new Set(registered);
-    pi.setActiveTools(pi.getActiveTools().filter((name) => !bus.has(name)));
+    host.withdrawTools(offered);
     connection("logged-out");
     report(`${reason}; bus tools deactivated`);
   }
   async function call(tool, args, signal) {
-    if (!isLedgerTool(tool))
-      throw unavailable(`${tool} is not a tool of this extension`);
     if (!active)
-      throw unavailable("the bus extension is not active");
+      throw notActive();
     refuseSpace(args);
     if (tool === "bus_wait")
       return busWait(args, inbox.wait, signal);
     return client.callTool(config.serverUrl, config.token, tool, { ...args, space: config.space }, { signal });
   }
-  function register(remote, role) {
-    const envelope = { spaceInHints: false, replyHints: config.replyHints };
-    const tools = busTools(remote, config.tools, { exposure: config.exposure, role, envelope, call });
-    for (const tool of tools)
-      pi.registerTool(tool);
-    registered = tools.map((tool) => tool.name);
+  function offer(remote, role) {
+    const tools = busTools(remote, config.tools, { ...toolRuns, role });
+    offered = tools.map((tool) => tool.name);
+    host.offerTools(tools, config.exposure);
   }
   async function begin() {
     const outcome = await startRuntime(config, { client, fetchFn: deps.fetchFn, sleep: deps.sleep, signal: abort.signal });
@@ -1421,7 +1366,7 @@ function createRuntime(deps) {
     await Promise.all([identity.refresh(), withGuide ? guide.load() : undefined]);
     if (abort.signal.aborted)
       return;
-    register(outcome.tools, outcome.role);
+    offer(outcome.tools, outcome.role);
     status = "active";
     inbox.open();
   }
@@ -1431,20 +1376,113 @@ function createRuntime(deps) {
     report(errorMessage(error));
   });
   return {
-    status: () => status === "active" && stream ? `active, inbox ${stream}` : status,
+    status: () => status === "active" && state ? `active, inbox ${state}` : status,
+    connection: () => state,
     consume: inbox.consume,
     block() {
       const id = identity.current();
-      if (!id || !active)
+      if (!id)
         return;
-      return mainBlock(id, withGuide ? guide.text() : undefined, piLines(config.space, config.exposure));
+      return mainBlock(id, withGuide ? guide.text() : undefined, host.contextLines(config.space, config.exposure));
     },
-    call,
+    async call(tool, args, signal) {
+      return call(ledgerTool(tool), args, signal);
+    },
+    async run(tool, args, signal) {
+      try {
+        return { isError: false, text: await runTool(toolRuns, ledgerTool(tool), args, signal) };
+      } catch (error) {
+        return { isError: true, text: errorMessage(error) };
+      }
+    },
     stop() {
       abort.abort();
       inbox.stop();
     }
   };
+}
+function ledgerTool(name) {
+  if (!isLedgerTool(name))
+    throw unavailable(`${name} is not a tool of this extension`);
+  return name;
+}
+// extension/client/session/turn-lines.ts
+var END_TURN = "Nothing to do? End your turn: bus entries start a turn by themselves.";
+function turnLines(space, exposure) {
+  if (exposure === "deferred")
+    return [END_TURN];
+  return [`${END_TURN} Use bus_wait only to wait for a specific reply.`, `Every bus tool acts in space \`${space}\`.`, "Use the bus tools, not curl."];
+}
+// extension/pi/adapter/describe.ts
+function describeSettings(result, status) {
+  if (result.kind === "absent")
+    return `${EXTENSION_NAME}: not configured (no "${EXTENSION_NAME}" key in settings.json, no AGENT_BUS_URL or AGENT_BUS_TOKEN)`;
+  if (result.kind === "invalid")
+    return [`${EXTENSION_NAME}: inactive, the settings have problems:`, ...result.problems].join(`
+`);
+  const shown = { ...result.config, token: result.config.token ? "<set>" : "<unset>" };
+  return [`${EXTENSION_NAME}: ${status ?? "not started"}`, JSON.stringify(shown, null, 2)].join(`
+`);
+}
+
+// extension/pi/adapter/mechanisms.ts
+var STEER_OR_WAKE = { deliverAs: "steer", triggerTurn: true };
+var STEER = { deliverAs: "steer", triggerTurn: false };
+var NEXT_TURN = { deliverAs: "nextTurn", triggerTurn: false };
+var URGENT = {
+  "interactive-busy": STEER_OR_WAKE,
+  "interactive-idle": STEER_OR_WAKE,
+  "oneshot-busy": STEER,
+  "oneshot-idle": NEXT_TURN
+};
+function piMechanism(cls, phase) {
+  return cls === "deferred" ? NEXT_TURN : URGENT[phase];
+}
+
+// extension/pi/adapter/host.ts
+function createPiHost(pi, ctx, { name, space }, report) {
+  const events = createBusEvents(pi.events, () => ({ agent: name, space }), report);
+  return {
+    phase: () => phaseOf(ctx.mode, ctx.isIdle()),
+    handOver(message, cls, phase) {
+      const mechanism = piMechanism(cls, phase);
+      pi.sendMessage(message, mechanism);
+      return mechanism.deliverAs;
+    },
+    offerTools(tools, exposure) {
+      for (const tool of tools)
+        pi.registerTool(piTool(tool, exposure));
+    },
+    withdrawTools(names) {
+      const withdrawn = new Set(names);
+      pi.setActiveTools(pi.getActiveTools().filter((active) => !withdrawn.has(active)));
+    },
+    entry: events.entry,
+    connection: events.connection,
+    contextLines: turnLines,
+    report
+  };
+}
+function piTool({ name, description, inputSchema, annotations, execute }, exposure) {
+  return {
+    name,
+    label: name,
+    description,
+    parameters: inputSchema,
+    exposure,
+    annotations,
+    async execute(_toolCallId, params, signal) {
+      return { content: [{ type: "text", text: await execute(params, signal) }], details: undefined };
+    }
+  };
+}
+
+// extension/pi/adapter/process-state.ts
+var SLOT = Symbol.for("@till-muellers/agent-message-bus-pi/process-state");
+function processState(env = process.env) {
+  const slots = globalThis;
+  slots[SLOT] ??= { env: consumeFallback(env) };
+  return slots[SLOT];
 }
 
 // extension/pi/adapter/settings-command.ts
@@ -1542,11 +1580,11 @@ function createBusExtension(options = {}) {
     const fetchFn = options.fetchFn ?? fetch;
     const client = createClient(fetchFn);
     let loaded = { kind: "absent" };
-    let runtime;
+    let session;
     let toolless = false;
     pi.on("session_start", (_event, ctx) => {
       const report = reporter(ctx);
-      loaded = loadConfig(pi.getSettings(), state.env, env);
+      loaded = loadConfig(pi.getSettings()[EXTENSION_NAME], state.env, env);
       if (loaded.kind === "invalid")
         for (const problem of loaded.problems)
           report(problem);
@@ -1555,17 +1593,18 @@ function createBusExtension(options = {}) {
       toolless = pi.getAllTools().length === 0;
       if (toolless)
         return;
-      const sleep = options.sleep ?? abortableSleep;
-      runtime = createRuntime({ pi, ctx, config: loaded.config, client, fetchFn, sleep, state, report, now: options.now ?? Date.now });
+      const { config } = loaded;
+      const host = createPiHost(pi, ctx, config, report);
+      session = createBusSession({ config, client, fetchFn, sleep: options.sleep ?? abortableSleep, state, now: options.now ?? Date.now, host });
     });
-    pi.on("context", createContextHandler({ consume: (ids) => runtime?.consume(ids), block: () => runtime?.block() }));
-    pi.on("session_shutdown", () => runtime?.stop());
+    pi.on("context", createContextHandler({ consume: (ids) => session?.consume(ids), block: () => session?.block() }));
+    pi.on("session_shutdown", () => session?.stop());
     answerCalls(pi.events, async (tool, args) => {
-      if (!runtime)
+      if (!session)
         throw new BusError("unavailable", "the bus extension is not active");
-      return runtime.call(tool, args);
+      return session.call(tool, args);
     });
-    registerSettingsCommand(pi, () => describeSettings(loaded, runtime?.status() ?? (toolless ? "inactive, this run has no tools (--no-tools)" : undefined)));
+    registerSettingsCommand(pi, () => describeSettings(loaded, session?.status() ?? (toolless ? "inactive, this run has no tools (--no-tools)" : undefined)));
   };
 }
 var pi_default = createBusExtension();

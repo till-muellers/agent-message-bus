@@ -1,9 +1,16 @@
 /**
- * The tools the pi adapter offers (`specs/pi-adapter/analysis.md` §3.3): the messaging tools of one space and the local
- * `bus_wait`, in the ledger's order, each with the MCP annotations a permission extension reads (`pi-tools.feature`).
+ * The tools a bus session offers: the messaging tools of one space and the local `bus_wait`, in the ledger's order, each
+ * with the MCP annotations a permission check reads.
  */
-import type { ToolAnnotations } from "@earendil-works/pi-coding-agent";
-import type { SendKind } from "../../client/render/send-receipt.ts";
+import type { SendKind } from "../render/send-receipt.ts";
+
+/** MCP's hints on what a tool does. */
+export interface ToolAnnotations {
+	readOnlyHint?: boolean;
+	destructiveHint?: boolean;
+	idempotentHint?: boolean;
+	openWorldHint?: boolean;
+}
 
 /** What a tool does, as MCP annotations; `send` marks the tools whose result is a delivery receipt. */
 export interface LedgerRow {

@@ -1,7 +1,7 @@
-/** The bus tools as pi tools (`specs/pi-adapter/pi-tools.feature` rules 1-4). */
+/** The bus tools of a session (`specs/pi-adapter/pi-tools.feature` rules 1-4). */
 import { describe, expect, test } from "bun:test";
-import { LEDGER_TOOLS, type LedgerTool } from "../../../extension/pi/adapter/ledger.ts";
-import { type BusToolDeps, busTools, modelSchema } from "../../../extension/pi/adapter/tools.ts";
+import { LEDGER_TOOLS, type LedgerTool } from "../../../extension/client/session/ledger.ts";
+import { type BusToolDeps, busTools, modelSchema } from "../../../extension/client/session/tools.ts";
 import type { RemoteTool } from "../../../extension/client/bus/client.ts";
 import type { JsonSchema } from "../../../extension/client/bus/json-schema.ts";
 
@@ -21,7 +21,7 @@ const remote = (name: string, inputSchema: JsonSchema = SEND): RemoteTool => ({ 
 const SERVED = [...LEDGER_TOOLS.map(name => remote(name, name === "bus_wait" ? WAIT : SEND)), remote("bus_revoke_member"), remote("bus_inbox_ack"), remote("bus_inbox_read")];
 
 function deps(overrides: Partial<BusToolDeps> = {}): BusToolDeps {
-	return { exposure: "direct", role: "member", envelope: { spaceInHints: false }, call: async () => ({ ok: true }), ...overrides };
+	return { role: "member", envelope: { spaceInHints: false }, call: async () => ({ ok: true }), ...overrides };
 }
 
 describe("registration", () => {
@@ -39,10 +39,6 @@ describe("registration", () => {
 		expect(names).not.toContain("bus_list_topic_subscribers");
 		expect(names).toHaveLength(LEDGER_TOOLS.length - 1);
 	});
-
-	test("the configured exposure applies to every tool", () => {
-		expect(new Set(busTools(SERVED, LEDGER_TOOLS, deps({ exposure: "deferred" })).map(tool => tool.exposure))).toEqual(new Set(["deferred"]));
-	});
 });
 
 describe("the space is fixed by the configuration and never part of a schema", () => {
@@ -57,8 +53,8 @@ describe("the space is fixed by the configuration and never part of a schema", (
 	});
 
 	test("bus_wait keeps timeoutSeconds, from and threadId, never the cursor, and has the extension's description", () => {
-		const wait = busTools(SERVED, ["bus_wait"], deps())[0];
-		expect(Object.keys((wait.parameters as unknown as JsonSchema).properties ?? {})).toEqual(["from", "threadId", "timeoutSeconds"]);
+		const wait = busTools(SERVED, ["bus_wait"], deps())[0]!;
+		expect(Object.keys(wait.inputSchema.properties ?? {})).toEqual(["from", "threadId", "timeoutSeconds"]);
 		expect(wait.description).toStartWith("Waits for an inbox entry instead of ending your turn");
 	});
 });
@@ -66,12 +62,12 @@ describe("the space is fixed by the configuration and never part of a schema", (
 describe("results", () => {
 	const execute = async (tool: LedgerTool, call: BusToolDeps["call"], params: Record<string, unknown> = {}) => {
 		const [definition] = busTools(SERVED, [tool], deps({ call }));
-		return definition.execute("id", params, undefined, undefined, undefined as never);
+		return definition!.execute(params);
 	};
 
 	test("a send result reads as the core's receipt", async () => {
 		const result = await execute("bus_send_direct", async () => ({ ok: true, receipts: [{ to: "worker-2", delivery: "live" }] }), { to: "worker-2", body: "x" });
-		expect(result.content).toEqual([{ type: "text", text: "Delivered to worker-2." }]);
+		expect(result).toBe("Delivered to worker-2.");
 	});
 
 	test("a bus error passes through as <code>: <message>", async () => {
@@ -83,7 +79,7 @@ describe("results", () => {
 	test("bus_wait returns entries as envelopes without the space in the reply hint", async () => {
 		const entry = { id: 1, space: "demo", type: "direct_message", from: "lead", critical: false, body: "go", createdAt: "2026-11-08T10:00:00Z" };
 		const result = await execute("bus_wait", async () => [entry]);
-		expect(result.content[0]).toEqual({ type: "text", text: expect.stringContaining('Reply: bus_send_direct {to: "lead"}.') });
+		expect(result).toContain('Reply: bus_send_direct {to: "lead"}.');
 	});
 });
 
@@ -101,6 +97,6 @@ describe("approval hints", () => {
 		["bus_unsubscribe_topic", { readOnlyHint: false, destructiveHint: false, idempotentHint: true }],
 		["bus_close_topic", { readOnlyHint: false, destructiveHint: true }],
 	] as const)("%s has %o", (tool, annotations) => {
-		expect(busTools(SERVED, [tool], deps())[0].annotations).toEqual(annotations);
+		expect(busTools(SERVED, [tool], deps())[0]!.annotations).toEqual(annotations);
 	});
 });

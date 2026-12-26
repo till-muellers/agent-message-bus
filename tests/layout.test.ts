@@ -112,6 +112,7 @@ const ROOT_TESTS: Record<string, true> = {
 	"index.test.ts": true,
 	"layout.test.ts": true,
 	"package.test.ts": true,
+	"server-tools.ts": true,
 	"workflows.test.ts": true,
 };
 
@@ -123,6 +124,7 @@ const PI_ROOT_TESTS: Record<string, true> = {
 	"package.test.ts": true,
 	"parity.test.ts": true,
 	"parity.ts": true,
+	"settings.test.ts": true,
 };
 
 /** The modules allowed to see the whole graph: the wiring roots of the packages and the omp session. */
