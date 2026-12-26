@@ -1,0 +1,382 @@
+{
+	"tag": "pi-v0.7.1",
+	"registers": {
+		"handlers": [
+			"session_start",
+			"context",
+			"session_shutdown"
+		],
+		"channels": [
+			"agent-bus:instance",
+			"agent-bus:call"
+		],
+		"commands": {
+			"agent-message-bus": {
+				"description": "Show the agent-message-bus settings, set one (set <key> <value> [--project]) or reload",
+				"handler": "[function]"
+			}
+		},
+		"tools": {
+			"bus_send_direct": {
+				"name": "bus_send_direct",
+				"label": "bus_send_direct",
+				"description": "What bus_send_direct does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": false,
+					"openWorldHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_list_topics": {
+				"name": "bus_list_topics",
+				"label": "bus_list_topics",
+				"description": "What bus_list_topics does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_create_topic": {
+				"name": "bus_create_topic",
+				"label": "bus_create_topic",
+				"description": "What bus_create_topic does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": false,
+					"openWorldHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_subscribe_topic": {
+				"name": "bus_subscribe_topic",
+				"label": "bus_subscribe_topic",
+				"description": "What bus_subscribe_topic does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": false,
+					"idempotentHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_unsubscribe_topic": {
+				"name": "bus_unsubscribe_topic",
+				"label": "bus_unsubscribe_topic",
+				"description": "What bus_unsubscribe_topic does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": false,
+					"idempotentHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_send_topic": {
+				"name": "bus_send_topic",
+				"label": "bus_send_topic",
+				"description": "What bus_send_topic does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": false,
+					"openWorldHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_list_topic_subscribers": {
+				"name": "bus_list_topic_subscribers",
+				"label": "bus_list_topic_subscribers",
+				"description": "What bus_list_topic_subscribers does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_close_topic": {
+				"name": "bus_close_topic",
+				"label": "bus_close_topic",
+				"description": "What bus_close_topic does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": false,
+					"destructiveHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_list_participants": {
+				"name": "bus_list_participants",
+				"label": "bus_list_participants",
+				"description": "What bus_list_participants does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_space_overview": {
+				"name": "bus_space_overview",
+				"label": "bus_space_overview",
+				"description": "What bus_space_overview does.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"body": {
+							"type": "string",
+							"description": "Message body."
+						},
+						"critical": {
+							"type": "boolean",
+							"description": "Leaders only."
+						},
+						"to": {
+							"type": "string",
+							"description": "Recipient."
+						}
+					},
+					"required": [
+						"to",
+						"body"
+					],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": true
+				},
+				"execute": "[function]"
+			},
+			"bus_wait": {
+				"name": "bus_wait",
+				"label": "bus_wait",
+				"description": "Waits for an inbox entry instead of ending your turn: returns as soon as one matches, or [] after timeoutSeconds. Entries that do not match still reach you as usual; one arriving during the wait ends it early with [] and follows right after.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"from": {
+							"type": "string",
+							"description": "Sender."
+						},
+						"threadId": {
+							"type": "integer"
+						},
+						"timeoutSeconds": {
+							"type": "integer",
+							"description": "Seconds."
+						}
+					},
+					"required": [],
+					"additionalProperties": false
+				},
+				"exposure": "direct",
+				"annotations": {
+					"readOnlyHint": true
+				},
+				"execute": "[function]"
+			}
+		},
+		"notices": []
+	}
+}
