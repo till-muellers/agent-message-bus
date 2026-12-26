@@ -4,7 +4,10 @@ import { resolve } from "node:path";
 import type { RemoteTool } from "../extension/client/bus/client.ts";
 import type { JsonSchema } from "../extension/client/bus/json-schema.ts";
 
-const LEDGER = resolve(import.meta.dir, "..", "server", "TOOLS.md");
+const LEDGER = readFileSync(resolve(import.meta.dir, "..", "server", "TOOLS.md"), "utf8");
+
+/** The index lists the server's tools; the ledger also has a section on the omp plugin's own `bus_spawn_worker`. */
+const SERVED = new Set([...LEDGER.matchAll(/^\| \[(bus_\w+)\]\(#/gm)].map(match => match[1]));
 
 /** A row of a tool's argument table: `| name | type | required | description |`. */
 const ARGUMENT = /^\| `(\w+)` \| (\w+) \| (yes|no) \| (.*) \|$/gm;
@@ -18,7 +21,6 @@ function parseTool(section: string): RemoteTool {
 	return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } };
 }
 
-export const SERVER_TOOLS: RemoteTool[] = readFileSync(LEDGER, "utf8")
-	.split(/^#{2,3} /m)
-	.filter(section => section.startsWith("bus_"))
-	.map(parseTool);
+export const SERVER_TOOLS: RemoteTool[] = LEDGER.split(/^#{2,3} /m)
+	.map(parseTool)
+	.filter(tool => SERVED.has(tool.name));

@@ -9,6 +9,7 @@ on:
       - 'extension/**'
       - 'tests/**'
       - '!tests/test_*.py'
+      - 'scripts/bundle.ts'
       - 'package.json'
       - 'bun.lock'
       - 'bunfig.toml'
