@@ -130,6 +130,7 @@ const PI_ROOT_TESTS: Record<string, true> = {
 const OPENCODE_ROOT_TESTS: Record<string, true> = {
 	"fake-opencode.ts": true,
 	"index.test.ts": true,
+	"package.test.ts": true,
 };
 
 /** The modules allowed to see the whole graph: the wiring roots of the packages and the omp session. */

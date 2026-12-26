@@ -57,7 +57,7 @@ The options are the settings of the [pi package](../pi/README.md#settings), with
 
 `AGENT_BUS_URL` and `AGENT_BUS_TOKEN` are read once per process and removed from its environment. Without options and without the variables the plugin stays silent.
 
-A problem, such as an unknown option, a rejected token or a second session of the same agent, goes to `<config dir>/logs/till-muellers.agent-message-bus.log` and into the agent's session with the request to tell its owner, once per process; opencode gives a plugin no notice channel to the client. The token is in none of them. A server that does not answer is retried (1 s doubling to 30 s).
+A problem somebody has to fix, such as an unknown option, a rejected token or a second session of the same agent, goes to `<config dir>/logs/till-muellers.agent-message-bus.log` and into the agent's session with the request to tell its owner, once per process; opencode gives a plugin no notice channel to the client. A server that does not answer is retried (1 s doubling to 30 s), and a lost connection is only logged. The token is in none of these texts.
 
 ## The agent's session
 
@@ -75,7 +75,7 @@ They are declared to the model directly, not through code mode. One permission a
 
 Each entry is one synthetic message of the session, with its envelope as the text. Direct messages, topic messages and posts reach a working agent before its next model call and start a run in an idle one. Lifecycle notices (a topic closed) wait for the next run.
 
-The plugin acknowledges an entry when a model request or a compaction carries its message. opencode keeps messages it has taken across a restart, and the server sends again what was not acknowledged; the message's id is derived from the server, the space, the agent, the session and the entry's id and creation time, so opencode takes the entry once and the agent reads it once. In another session of the agent the entry is a new message.
+The plugin acknowledges an entry when a model request or a compaction carries its message. opencode keeps messages it has taken across a restart, and the server sends again what was not acknowledged; the message's id is derived from the server, the space, the agent, the session and the entry's id and creation time, so opencode takes the entry once and the agent reads it once. An entry the agent has not read yet goes along when the user continues in another session of the same process: the next prompt puts it there as a new message.
 
 The server keeps one inbox stream per agent. A second session of the same agent reports that, keeps working tools and takes over the stream when the first one ends.
 

@@ -14,7 +14,7 @@
 import type { Context, Plugin } from "@opencode/plugin/promise/plugin";
 import { abortableSleep, type BusSessionDeps, type FetchLike, loadConfig } from "../client/index.ts";
 import { createConnection } from "./adapter/connection.ts";
-import { entryIdsOf } from "./adapter/messages.ts";
+import { messageIdsOf } from "./adapter/messages.ts";
 import { processState } from "./adapter/process-state.ts";
 import { createReports } from "./adapter/report.ts";
 
@@ -34,13 +34,13 @@ export function createBusPlugin(options: BusPluginOptions = {}): Plugin {
 	return { id: PLUGIN_ID, setup: ctx => setup(ctx, options) };
 }
 
-async function setup(ctx: Context, options: BusPluginOptions): Promise<() => void> {
+async function setup(ctx: Context, options: BusPluginOptions): Promise<(() => void) | undefined> {
 	const { env = process.env, fetchFn = fetch, sleep = abortableSleep, now = Date.now, callLimitMs = 30_000 } = options;
 	const { fallback, folder } = processState(ctx.location.directory, env);
 	const { report, deliver } = createReports(ctx, PLUGIN_ID, folder, env);
 	// opencode hands a plugin without options an empty object.
 	const loaded = loadConfig(Object.keys(ctx.options).length > 0 ? ctx.options : undefined, fallback, env);
-	if (loaded.kind === "invalid") for (const problem of loaded.problems) report(problem);
+	if (loaded.kind === "invalid") for (const problem of loaded.problems) report(problem, false);
 	const config = loaded.kind === "valid" ? loaded.config : undefined;
 	const bus = await createConnection({ ctx, config, folder, fetchFn, sleep, now, callLimitMs, report });
 
@@ -49,15 +49,18 @@ async function setup(ctx: Context, options: BusPluginOptions): Promise<() => voi
 		if (sessionID !== folder.session && (await ctx.session.get({ sessionID })).parentID) return;
 		folder.session = sessionID;
 		deliver();
-		bus.start();
+		bus?.start();
+		await bus?.prompted();
 	});
+	if (!bus) return undefined;
+
 	await ctx.session.hook("context", ({ sessionID, messages, system }) => {
-		bus.read(entryIdsOf(messages));
+		bus.carried(messageIdsOf(messages), sessionID);
 		const block = sessionID === folder.session ? bus.block() : undefined;
 		if (block !== undefined) system.push({ type: "text", text: block });
 	});
 	// A summary request carries entries no later request will: what is left of them afterwards has no metadata.
-	await ctx.session.hook("compaction", ({ messages }) => bus.read(entryIdsOf(messages)));
+	await ctx.session.hook("compaction", ({ messages }) => bus.carried(messageIdsOf(messages)));
 
 	// Set up again in a running process: the session is known, so the bus connects at once.
 	if (folder.session !== undefined) bus.start();

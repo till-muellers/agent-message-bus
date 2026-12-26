@@ -213,7 +213,7 @@ pi --agent-dir "$(mktemp -d)" install git:github.com/till-muellers/agent-message
 
 It has its own version and needs no server release either.
 
-1. In the pull request into `develop`: set `version` in `extension/opencode/package.json` (SemVer), add its `CHANGELOG.md` entry, set the tag `opencode-vX.Y.Z` in its README, run `bun run bundle`. `tests/bundle.test.ts` fails while the bundle is stale.
+1. In the pull request into `develop`: set `version` in `extension/opencode/package.json` (SemVer), add its `CHANGELOG.md` entry, set the tag `opencode-vX.Y.Z` in its README, run `bun run bundle`. `tests/opencode/package.test.ts` and `tests/bundle.test.ts` fail while one of them is missing.
 2. After the merge, cut the tag `opencode-vX.Y.Z` from the merge commit: a commit whose tree is `extension/opencode/dist/` alone, because npm, with which opencode installs a plugin, would otherwise take the omp plugin at the repository root. It never moves.
 
 ```sh

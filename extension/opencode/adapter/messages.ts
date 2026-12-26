@@ -9,35 +9,34 @@ import { type BusConfig, type BusMessage, type Entry, envelopeOptions, EXTENSION
 
 export interface EntryMessage {
 	entry: Entry;
-	id: string;
 	text: string;
 	/** What the transcript shows. */
 	description: string;
-	/** opencode shows it to the hooks, not to the model. */
-	metadata: Record<typeof EXTENSION_NAME, { entryIds: number[] }>;
+}
+
+export function entryMessages(config: BusConfig, message: BusMessage): EntryMessage[] {
+	const { entries } = message.details;
+	return entries.map(entry => ({
+		entry,
+		text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
+		description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
+	}));
 }
 
 /**
- * An id opencode has used in one session is refused in another, so the session is part of it. `createdAt` tells apart
- * entries of a bus whose database was recreated, where the entry ids start again; a replayed entry keeps it.
+ * The id of an entry's message in a session. An id opencode has used in one session is refused in another, so the
+ * session is part of it. `createdAt` tells apart entries of a bus whose database was recreated, where the entry ids
+ * start again; a replayed entry keeps it.
  */
-function messageId({ serverUrl, space, name }: BusConfig, sessionID: string, { id, createdAt }: Entry): string {
+export function messageId({ serverUrl, space, name }: BusConfig, sessionID: string, { id, createdAt }: Entry): string {
 	const hash = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID, createdAt])).digest("hex");
 	return `msg_bus${hash.slice(0, 16)}_${id}`;
 }
 
-export function entryMessages(config: BusConfig, sessionID: string, message: BusMessage): EntryMessage[] {
-	const { entries } = message.details;
-	return entries.map(entry => ({
-		entry,
-		id: messageId(config, sessionID, entry),
-		text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
-		description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
-		metadata: { [EXTENSION_NAME]: { entryIds: [entry.id] } },
-	}));
-}
+/** What names the message in later model requests: opencode shows metadata to the hooks and not to the model. */
+export const metadataOf = (messageId: string) => ({ [EXTENSION_NAME]: { messageId } });
 
-/** The ids of the entries among the messages of a model request. */
-export function entryIdsOf(messages: readonly { metadata?: Record<string, unknown> }[]): number[] {
-	return messages.flatMap(({ metadata }) => (metadata?.[EXTENSION_NAME] as { entryIds: number[] } | undefined)?.entryIds ?? []);
+/** The ids of the bus messages among the messages of a model request. */
+export function messageIdsOf(messages: readonly { metadata?: Record<string, unknown> }[]): string[] {
+	return messages.flatMap(({ metadata }) => (metadata?.[EXTENSION_NAME] as { messageId: string } | undefined)?.messageId ?? []);
 }

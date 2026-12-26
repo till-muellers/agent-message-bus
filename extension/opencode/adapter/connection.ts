@@ -1,9 +1,11 @@
-/** The bus session of one setup of the plugin: `start` begins it, once, and the model requests tell it what was read. */
+/** The bus session of one setup of the plugin, begun with the first prompt of the agent's own session. */
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { type BusConfig, type BusSession, type BusSessionDeps, createBusSession, createClient, errorMessage } from "../../client/index.ts";
+import { createDeliveries, type Deliveries } from "./deliveries.ts";
 import { createOpencodeHost, type OpencodeHost } from "./host.ts";
 import { createInOrder } from "./in-order.ts";
 import type { FolderState } from "./process-state.ts";
+import type { Report } from "./report.ts";
 import { registerRpc } from "./rpc.ts";
 import { followRuns } from "./runs.ts";
 
@@ -13,45 +15,42 @@ export interface ConnectionDeps extends Pick<BusSessionDeps, "fetchFn" | "sleep"
 	config: BusConfig | undefined;
 	folder: FolderState;
 	callLimitMs: number;
-	report(message: string): void;
+	report: Report;
 }
 
 export interface BusConnection {
-	/** Connects as the agent of the own session, which is known by then. */
+	/** Connects as the agent of the own session, which is known by then; once. */
 	start(): void;
-	/** A model request carried these entries. */
-	read(ids: readonly number[]): void;
+	/** The own session is about to get a prompt. */
+	prompted: Deliveries["prompted"];
+	carried: Deliveries["carried"];
 	/** The agent-bus-context block for a model request. */
 	block(): string | undefined;
 	stop(): void;
 }
 
 /** Resolves once the plugin RPC answers. */
-export async function createConnection({ ctx, config, folder, callLimitMs, report, ...io }: ConnectionDeps): Promise<BusConnection> {
+export async function createConnection({ ctx, config, folder, callLimitMs, report, ...io }: ConnectionDeps): Promise<BusConnection | undefined> {
 	const unloaded = new AbortController();
 	const inOrder = createInOrder(unloaded.signal);
-	const runs = followRuns(ctx, error => report(`no longer sees when a run starts or ends: ${errorMessage(error)}`));
-	const own = () => folder.session!;
-	const read = new Set<number>();
 	let host: OpencodeHost | undefined;
 	let session: BusSession | undefined;
-	// After a restart the model can read an entry from opencode's own inbox before the bus sends it again, and the bus
-	// session acknowledges only what it was sent.
-	const replayed = (id: number) => {
-		if (read.has(id)) session?.consume([id]);
-	};
 	const rpc = await registerRpc(ctx, { config, session: () => session, tools: () => host?.tools(), settled: inOrder.settled, callLimitMs });
+	if (!config) return undefined;
+
+	const own = () => folder.session!;
+	const log = (message: string) => report(message, true);
+	const runs = followRuns(ctx, error => log(`no longer sees when a run starts or ends: ${errorMessage(error)}`));
+	const deliveries = createDeliveries({ ctx, config, session: own, rpc, inOrder, consume: ids => session?.consume(ids), refused: log });
 
 	return {
 		start() {
-			if (!config || session) return;
-			host = createOpencodeHost({ ctx, config, session: own, busy: () => runs.has(own()), rpc, inOrder, replayed, report });
+			if (session) return;
+			host = createOpencodeHost({ ctx, busy: () => runs.has(own()), deliveries, rpc, inOrder, report });
 			session = createBusSession({ ...io, config, client: createClient(io.fetchFn), state: folder, host });
 		},
-		read(ids) {
-			for (const id of ids) read.add(id);
-			session?.consume(ids);
-		},
+		prompted: deliveries.prompted,
+		carried: deliveries.carried,
 		block: () => session?.block(),
 		stop() {
 			unloaded.abort();

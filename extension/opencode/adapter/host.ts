@@ -6,23 +6,20 @@
  */
 import type { Context } from "@opencode/plugin/promise/plugin";
 import type { Info } from "@opencode/plugin/promise/tool";
-import { type BusConfig, type BusHost, type BusTool, errorMessage, EXTENSION_NAME, turnLines } from "../../client/index.ts";
+import { type BusHost, type BusTool, errorMessage, EXTENSION_NAME, turnLines } from "../../client/index.ts";
+import type { Deliveries } from "./deliveries.ts";
 import type { InOrder } from "./in-order.ts";
-import { type EntryMessage, entryMessages } from "./messages.ts";
+import type { Report } from "./report.ts";
 import type { BusRpc } from "./rpc.ts";
 
 export interface HostDeps {
 	ctx: Context;
-	config: BusConfig;
-	/** The agent's own session, which is known before the bus session starts. */
-	session(): string;
-	/** Whether the own session is in a run. */
+	/** Whether the agent's own session is in a run. */
 	busy(): boolean;
+	deliveries: Deliveries;
 	rpc: BusRpc;
 	inOrder: InOrder;
-	/** The bus sent an entry again that opencode already has. */
-	replayed(entryId: number): void;
-	report(message: string): void;
+	report: Report;
 }
 
 export interface OpencodeHost extends BusHost {
@@ -30,29 +27,19 @@ export interface OpencodeHost extends BusHost {
 	tools(): string[] | undefined;
 }
 
-export function createOpencodeHost({ ctx, config, session, busy, rpc, inOrder, replayed, report }: HostDeps): OpencodeHost {
+export function createOpencodeHost({ ctx, busy, deliveries, rpc, inOrder, report }: HostDeps): OpencodeHost {
 	let offered: string[] | undefined;
 	let registration: { dispose(): Promise<void> } | undefined;
-	const run = (what: string, work: () => Promise<unknown>) => inOrder.add(work, error => report(`${what}: ${errorMessage(error)}`));
-
-	async function put(sessionID: string, message: EntryMessage, resume: boolean, deliverAs: string): Promise<void> {
-		const { entry, ...synthetic } = message;
-		const asked = Date.now();
-		const { time } = await ctx.session.synthetic({ sessionID, ...synthetic, resume });
-		// For an entry it already has, opencode returns the earlier message and starts nothing.
-		if (time.created < asked) replayed(entry.id);
-		else await rpc.entry(entry, deliverAs);
-	}
+	const run = (what: string, work: () => Promise<unknown>) => inOrder.add(work, error => report(`${what}: ${errorMessage(error)}`, false));
 
 	return {
 		tools: () => offered,
 		phase: () => (busy() ? "interactive-busy" : "interactive-idle"),
 		// A synthetic message starts a run in an idle session and reaches a busy one before its next model call.
 		handOver(message, cls) {
-			const sessionID = session();
 			const resume = cls !== "deferred";
 			const deliverAs = resume ? "steer" : "nextTurn";
-			for (const each of entryMessages(config, sessionID, message)) run(`entry ${each.entry.id}`, () => put(sessionID, each, resume, deliverAs));
+			deliveries.add(message, resume, deliverAs);
 			return deliverAs;
 		},
 		offerTools(tools, exposure) {
@@ -69,7 +56,7 @@ export function createOpencodeHost({ ctx, config, session, busy, rpc, inOrder, r
 			offered = undefined;
 			run("the bus tools", async () => registration?.dispose());
 		},
-		// `put` publishes the entry, once opencode has taken it.
+		// `deliveries` publishes the entry, once opencode has taken it.
 		entry: () => {},
 		connection: state => run("the connection event", () => rpc.connection(state, offered ?? [])),
 		contextLines: turnLines,

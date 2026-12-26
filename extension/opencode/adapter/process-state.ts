@@ -7,7 +7,7 @@ import { type BusEnvFallback, consumeFallback, type ProcessState } from "../../c
 export interface FolderState extends ProcessState {
 	/** The agent's own session: the root session of the latest user prompt. */
 	session?: string;
-	/** Every problem reported so far, and whether a session was told. */
+	/** Every problem reported so far, and whether no session needs to be told any more. */
 	reports: Map<string, { told: boolean }>;
 }
 

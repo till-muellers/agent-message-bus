@@ -8536,15 +8536,15 @@ async function conflictWarning(client, active) {
 }
 
 // extension/client/delivery/inbox-runner.ts
-function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onRejected }) {
+function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, onConflict = warn, onRejected }) {
   let loop;
   let streamed;
   let open = false;
-  async function onConflict() {
+  async function conflicted() {
     onState?.("conflict");
     const current = getActive();
     if (current)
-      warn(await conflictWarning(client, current));
+      onConflict(await conflictWarning(client, current));
   }
   return {
     start(sink) {
@@ -8565,7 +8565,7 @@ function createInboxRunner({ client, getActive, warn, sleep, prepare, onState, o
           onState?.("connected");
       };
       const onRetry = () => onState?.("retrying");
-      runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict, onStream, onRetry }).catch((error) => warn(errorMessage(error)));
+      runInboxLoop({ client, getActive, signal: current.signal, sleep, sink, prepare, onError, onConflict: conflicted, onStream, onRetry }).catch((error) => warn(errorMessage(error)));
     },
     stop() {
       loop?.abort();
@@ -8670,6 +8670,7 @@ function createSessionInbox(deps) {
         deps.opened();
       deps.connection(state);
     },
+    onConflict: deps.conflict,
     onRejected: deps.rejected
   });
   return {
@@ -8762,7 +8763,11 @@ function createBusSession(deps) {
   const abort = new AbortController;
   const report = (message) => {
     if (!abort.signal.aborted)
-      host.report(message);
+      host.report(message, false);
+  };
+  const reportPassing = (message) => {
+    if (!abort.signal.aborted)
+      host.report(message, true);
   };
   const credentials = { url: config.serverUrl, token: config.token };
   let active = false;
@@ -8773,7 +8778,7 @@ function createBusSession(deps) {
   const identity = createIdentityCache({ client, getActive });
   const envelope = envelopeOptions(config);
   const toolRuns = { envelope, call };
-  const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), report);
+  const guide = createGuide(() => client.fetchGuide(config.serverUrl, config.token), reportPassing);
   const withGuide = config.guide === "server" && config.exposure === "direct";
   const connection = (next) => {
     state = next;
@@ -8784,7 +8789,8 @@ function createBusSession(deps) {
     client,
     getActive,
     notActive,
-    warn: report,
+    warn: reportPassing,
+    conflict: report,
     envelope,
     connection,
     unseen: config.staleTopicMessages === "ack-unseen" ? staleTopic(deps.state) : undefined,
@@ -8875,47 +8881,96 @@ function turnLines(space, exposure) {
 }
 // extension/opencode/adapter/messages.ts
 import { createHash } from "node:crypto";
+function entryMessages(config, message) {
+  const { entries } = message.details;
+  return entries.map((entry) => ({
+    entry,
+    text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
+    description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`
+  }));
+}
 function messageId({ serverUrl, space, name }, sessionID, { id, createdAt }) {
   const hash = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID, createdAt])).digest("hex");
   return `msg_bus${hash.slice(0, 16)}_${id}`;
 }
-function entryMessages(config, sessionID, message) {
-  const { entries } = message.details;
-  return entries.map((entry) => ({
-    entry,
-    id: messageId(config, sessionID, entry),
-    text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
-    description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
-    metadata: { [EXTENSION_NAME]: { entryIds: [entry.id] } }
-  }));
+var metadataOf = (messageId) => ({ [EXTENSION_NAME]: { messageId } });
+function messageIdsOf(messages) {
+  return messages.flatMap(({ metadata }) => metadata?.[EXTENSION_NAME]?.messageId ?? []);
 }
-function entryIdsOf(messages) {
-  return messages.flatMap(({ metadata }) => metadata?.[EXTENSION_NAME]?.entryIds ?? []);
+
+// extension/opencode/adapter/deliveries.ts
+function createDeliveries({ ctx, config, session, rpc, inOrder, consume, refused }) {
+  const unread = new Map;
+  const carried = new Set;
+  function read(items) {
+    for (const { entry } of items)
+      unread.delete(entry.id);
+    if (items.length > 0)
+      consume(items.map(({ entry }) => entry.id));
+  }
+  async function admit(item, sessionID, id, resume) {
+    const { entry, text, description, deliverAs } = item;
+    const asked = Date.now();
+    const { time } = await ctx.session.synthetic({ sessionID, id, text, description, metadata: metadataOf(id), resume });
+    if (time.created < asked)
+      item.knownTo = sessionID;
+    else if (!item.published) {
+      item.published = true;
+      await rpc.entry(entry, deliverAs);
+    }
+  }
+  function put(item, resume) {
+    const sessionID = session();
+    const id = messageId(config, sessionID, item.entry);
+    item.session = sessionID;
+    item.messageIds.add(id);
+    if (carried.has(id))
+      return read([item]);
+    inOrder.add(async () => {
+      if (unread.has(item.entry.id) && item.session === sessionID)
+        await admit(item, sessionID, id, resume);
+    }, (error) => {
+      if (item.session === sessionID)
+        item.session = undefined;
+      refused(`entry ${item.entry.id}: ${errorMessage(error)}`);
+    });
+  }
+  return {
+    add(message, resume, deliverAs) {
+      for (const each of entryMessages(config, message)) {
+        const item = { ...each, deliverAs, messageIds: new Set, published: false };
+        unread.set(each.entry.id, item);
+        put(item, resume);
+      }
+    },
+    async prompted() {
+      const missing = [...unread.values()].filter((item) => item.session !== session());
+      if (missing.length === 0)
+        return;
+      for (const item of missing)
+        put(item, false);
+      await inOrder.settled();
+    },
+    carried(messageIds, sessionID) {
+      for (const id of messageIds)
+        carried.add(id);
+      read([...unread.values()].filter((item) => sessionID !== undefined && item.knownTo === sessionID || messageIds.some((id) => item.messageIds.has(id))));
+    }
+  };
 }
 
 // extension/opencode/adapter/host.ts
-function createOpencodeHost({ ctx, config, session, busy, rpc, inOrder, replayed, report }) {
+function createOpencodeHost({ ctx, busy, deliveries, rpc, inOrder, report }) {
   let offered;
   let registration;
-  const run = (what, work) => inOrder.add(work, (error) => report(`${what}: ${errorMessage(error)}`));
-  async function put(sessionID, message, resume, deliverAs) {
-    const { entry, ...synthetic } = message;
-    const asked = Date.now();
-    const { time } = await ctx.session.synthetic({ sessionID, ...synthetic, resume });
-    if (time.created < asked)
-      replayed(entry.id);
-    else
-      await rpc.entry(entry, deliverAs);
-  }
+  const run = (what, work) => inOrder.add(work, (error) => report(`${what}: ${errorMessage(error)}`, false));
   return {
     tools: () => offered,
     phase: () => busy() ? "interactive-busy" : "interactive-idle",
     handOver(message, cls) {
-      const sessionID = session();
       const resume = cls !== "deferred";
       const deliverAs = resume ? "steer" : "nextTurn";
-      for (const each of entryMessages(config, sessionID, message))
-        run(`entry ${each.entry.id}`, () => put(sessionID, each, resume, deliverAs));
+      deliveries.add(message, resume, deliverAs);
       return deliverAs;
     },
     offerTools(tools, exposure) {
@@ -9065,28 +9120,24 @@ function followRuns(ctx, lost) {
 async function createConnection({ ctx, config, folder, callLimitMs, report, ...io }) {
   const unloaded = new AbortController;
   const inOrder = createInOrder(unloaded.signal);
-  const runs = followRuns(ctx, (error) => report(`no longer sees when a run starts or ends: ${errorMessage(error)}`));
-  const own = () => folder.session;
-  const read = new Set;
   let host;
   let session;
-  const replayed = (id) => {
-    if (read.has(id))
-      session?.consume([id]);
-  };
   const rpc = await registerRpc(ctx, { config, session: () => session, tools: () => host?.tools(), settled: inOrder.settled, callLimitMs });
+  if (!config)
+    return;
+  const own = () => folder.session;
+  const log = (message) => report(message, true);
+  const runs = followRuns(ctx, (error) => log(`no longer sees when a run starts or ends: ${errorMessage(error)}`));
+  const deliveries = createDeliveries({ ctx, config, session: own, rpc, inOrder, consume: (ids) => session?.consume(ids), refused: log });
   return {
     start() {
-      if (!config || session)
+      if (session)
         return;
-      host = createOpencodeHost({ ctx, config, session: own, busy: () => runs.has(own()), rpc, inOrder, replayed, report });
+      host = createOpencodeHost({ ctx, busy: () => runs.has(own()), deliveries, rpc, inOrder, report });
       session = createBusSession({ ...io, config, client: createClient(io.fetchFn), state: folder, host });
     },
-    read(ids) {
-      for (const id of ids)
-        read.add(id);
-      session?.consume(ids);
-    },
+    prompted: deliveries.prompted,
+    carried: deliveries.carried,
     block: () => session?.block(),
     stop() {
       unloaded.abort();
@@ -9111,6 +9162,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 function createReports(ctx, pluginId, state, env) {
+  const unreported = (message, error) => console.error(`${pluginId}: ${message}`, error);
   function deliver() {
     const sessionID = state.session;
     if (sessionID === undefined)
@@ -9125,13 +9177,12 @@ This comes from your own setup, not from a person. Tell your owner about it.`;
       ctx.session.synthetic({ sessionID, text, description: `${pluginId}: ${message}`, resume: false }).catch((error) => unreported(message, error));
     }
   }
-  const unreported = (message, error) => console.error(`${pluginId}: ${message}`, error);
   return {
     deliver,
-    report(message) {
+    report(message, passing) {
       if (state.reports.has(message))
         return;
-      state.reports.set(message, { told: false });
+      state.reports.set(message, { told: passing });
       try {
         log(configDir(env), pluginId, message);
       } catch (error) {
@@ -9163,7 +9214,7 @@ async function setup(ctx, options) {
   const loaded = loadConfig(Object.keys(ctx.options).length > 0 ? ctx.options : undefined, fallback, env);
   if (loaded.kind === "invalid")
     for (const problem of loaded.problems)
-      report(problem);
+      report(problem, false);
   const config = loaded.kind === "valid" ? loaded.config : undefined;
   const bus = await createConnection({ ctx, config, folder, fetchFn, sleep, now, callLimitMs, report });
   await ctx.session.hook("prompt", async ({ sessionID }) => {
@@ -9171,15 +9222,18 @@ async function setup(ctx, options) {
       return;
     folder.session = sessionID;
     deliver();
-    bus.start();
+    bus?.start();
+    await bus?.prompted();
   });
+  if (!bus)
+    return;
   await ctx.session.hook("context", ({ sessionID, messages, system }) => {
-    bus.read(entryIdsOf(messages));
+    bus.carried(messageIdsOf(messages), sessionID);
     const block = sessionID === folder.session ? bus.block() : undefined;
     if (block !== undefined)
       system.push({ type: "text", text: block });
   });
-  await ctx.session.hook("compaction", ({ messages }) => bus.read(entryIdsOf(messages)));
+  await ctx.session.hook("compaction", ({ messages }) => bus.carried(messageIdsOf(messages)));
   if (folder.session !== undefined)
     bus.start();
   return bus.stop;

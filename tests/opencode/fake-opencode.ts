@@ -63,6 +63,7 @@ export async function startOpencode({ plugin, options = {}, model }: FakeOptions
 	const published: { type: string; data: Json }[] = [];
 	const admitted: SyntheticInput[] = [];
 	const usedIds = new Map<string, string>();
+	let refusals = 0;
 	let ids = 0;
 	emptyProcess();
 	let host = createHost();
@@ -162,6 +163,10 @@ export async function startOpencode({ plugin, options = {}, model }: FakeOptions
 
 	/** The first message with an id wins: a repetition returns it and wakes nobody. */
 	function synthetic(input: SyntheticInput): SyntheticInput {
+		if (refusals > 0) {
+			refusals--;
+			throw new Error("opencode refused it");
+		}
 		const message = { ...structuredClone(input), id: input.id ?? nextId() };
 		if (!message.id.startsWith("msg_")) throw new Error(`not a message id: ${message.id}`);
 		const owner = usedIds.get(message.id);
@@ -244,6 +249,13 @@ export async function startOpencode({ plugin, options = {}, model }: FakeOptions
 			await host.trigger("compaction", { sessionID, system: [], messages: request(session) });
 			session.history = [{ sessionID, id: nextId(), text: "summary" }];
 		},
+		/** The user cancels the run: what waits in the inbox stays there until the next prompt of the session. */
+		cancel(sessionID = "ses_root"): void {
+			find(sessionID).run = undefined;
+			publish("session.execution.interrupted", { sessionID });
+		},
+		/** opencode refuses the next synthetic message. */
+		refuseNext: () => void refusals++,
 		callTool,
 		tools: () => host.tools(),
 		rpc: (method: string, input: Json, signal?: AbortSignal) => host.call(method, input, signal),

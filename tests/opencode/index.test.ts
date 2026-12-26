@@ -75,7 +75,9 @@ const events = (opencode: FakeOpencode, name: string) => opencode.published.filt
 const connections = (opencode: FakeOpencode) => events(opencode, "connection");
 const acks = (b: { calls: Parameters<typeof callsTo>[0]["calls"] }) => callsTo(b, "/v1/tools/bus_inbox_ack").map(call => call.body);
 const direct = (id: number, extra: Partial<Entry> = {}) => entry(id, { from: "worker-2", body: `body ${id}`, ...extra });
-const entryIds = (opencode: FakeOpencode) => opencode.admitted.map(message => (message.metadata?.["agent-message-bus"] as { entryIds: number[] } | undefined)?.entryIds);
+/** The entries opencode took, by the end of their message ids. */
+const entryIds = (opencode: FakeOpencode) => opencode.admitted.map(message => Number(message.id.split("_").at(-1)));
+const closedTopic = (id: number) => entry(id, { type: "topic_closed", topic: "dev", class: "deferred" });
 const isRead = (opencode: FakeOpencode, text: string) => opencode.requests.some(request => request.texts.some(part => part.includes(text)));
 const reports = (opencode: FakeOpencode) => opencode.admitted.filter(message => message.text.includes("reports a problem")).map(message => message.description);
 
@@ -160,7 +162,7 @@ describe("delivery", () => {
 		await until(() => acks(b).length === 1);
 		expect(acks(b)).toEqual([{ upTo: 1 }]);
 		expect(opencode.requests.at(-1)!.texts.at(-1)).toContain("demo · direct · from worker-2\nbody 1");
-		expect(opencode.admitted[0]).toMatchObject({ description: "Message bus: direct message from worker-2", metadata: { "agent-message-bus": { entryIds: [1] } }, resume: true });
+		expect(opencode.admitted[0]).toMatchObject({ description: "Message bus: direct message from worker-2", resume: true });
 	});
 
 	test("an entry that comes during a run reaches the next model call of that run and is not acknowledged before", async () => {
@@ -217,7 +219,7 @@ describe("delivery", () => {
 		b.streams[1]!.push(direct(2));
 		await until(() => isRead(opencode, "body 2"));
 		await opencode.idle();
-		expect(entryIds(opencode)).toEqual([[1], [2]]);
+		expect(entryIds(opencode)).toEqual([1, 2]);
 		expect(events(opencode, "entry").map(({ entry }) => (entry as Entry).id)).toEqual([1, 2]);
 		expect(opencode.requests.at(-1)!.texts.filter(text => text.includes("dev"))).toHaveLength(1);
 	});
@@ -240,6 +242,71 @@ describe("delivery", () => {
 		expect(opencode.requests).toHaveLength(2);
 	});
 
+	test("an entry the model read is acknowledged after a restart, even if its ack failed and a compaction took it away", async () => {
+		let failures = 1;
+		const ack = () => (failures-- > 0 ? errorResponse(503, "unavailable", "stopping") : Response.json({ result: { acked: 1 } }));
+		const b = bus([liveStream(), liveStream()], { tools: { bus_inbox_ack: ack } });
+		const { opencode } = await connected({}, b);
+		b.streams[0]!.push(direct(1));
+		await until(() => acks(b).length === 1);
+		await opencode.idle();
+		await opencode.compact();
+
+		await opencode.restart();
+		await opencode.prompt("ses_root", "back");
+		await b.streams[1]!.opened;
+		b.streams[1]!.push(direct(1));
+		b.streams[1]!.push(direct(2));
+		await until(() => acks(b).length > 1 && JSON.stringify(acks(b).at(-1)) === '{"upTo":2}');
+		expect(entryIds(opencode)).toEqual([1, 2]);
+	});
+
+	describe("what the model has not read goes along to the next prompt", () => {
+		test("from a cancelled chat into a new one, where it is read once and acknowledged", async () => {
+			const { model, held } = heldModel(text => text === "work");
+			const { opencode, b, stream } = await connected({ model });
+			await opencode.prompt("ses_root", "work");
+			await held;
+			stream.push(direct(1));
+			await until(() => events(opencode, "entry").length === 1);
+			opencode.cancel();
+
+			await opencode.prompt("ses_other", "a new chat");
+			await opencode.idle("ses_other");
+			stream.push(direct(2));
+			await until(() => isRead(opencode, "body 2"));
+			await until(() => JSON.stringify(acks(b).at(-1)) === '{"upTo":2}');
+			const { sessionID, texts } = opencode.requests.at(-1)!;
+			expect(sessionID).toBe("ses_other");
+			expect(texts.filter(text => text.includes("body 1"))).toHaveLength(1);
+			expect(events(opencode, "entry")).toHaveLength(2);
+		});
+
+		test("when it waited in the earlier chat for a run", async () => {
+			const { opencode, b, stream } = await connected();
+			stream.push(closedTopic(1));
+			await until(() => events(opencode, "entry").length === 1);
+			await opencode.prompt("ses_other", "a new chat");
+			await opencode.idle("ses_other");
+			await until(() => acks(b).length === 1);
+			expect(opencode.requests.at(-1)!.texts).toEqual([expect.stringContaining("dev"), "a new chat"]);
+		});
+
+		test("when opencode refused it, which is logged and no matter for the agent", async () => {
+			const { opencode, b, stream } = await connected();
+			opencode.refuseNext();
+			stream.push(direct(1));
+			await until(() => existsSync(logFile()));
+			expect(readFileSync(logFile(), "utf8")).toContain("entry 1: opencode refused it");
+			await opencode.prompt("ses_root", "next");
+			await opencode.idle();
+			await until(() => acks(b).length === 1);
+			expect(isRead(opencode, "body 1")).toBe(true);
+			expect(events(opencode, "entry")).toHaveLength(1);
+			expect(reports(opencode)).toEqual([]);
+		});
+	});
+
 	test("the id differs between sessions, because opencode refuses one that another session used", async () => {
 		const b = bus([liveStream(), liveStream()]);
 		const { opencode } = await connected({}, b);
@@ -260,7 +327,7 @@ describe("delivery", () => {
 		stream.push(entry(1, { type: "topic_message", topic: "dev", createdAt: "2026-11-08T10:00:00Z" }));
 		stream.push(direct(2, { createdAt: "2026-11-08T10:00:01Z" }));
 		await until(() => acks(b).length === 2);
-		expect(entryIds(opencode)).toEqual([[2]]);
+		expect(entryIds(opencode)).toEqual([2]);
 	});
 });
 
@@ -337,12 +404,26 @@ describe("connection", () => {
 		expect(opencode.tools().size).toBe(LEDGER_TOOLS.length);
 	});
 
+	test("a lost connection is logged and no matter for the agent", async () => {
+		const stream = liveStream();
+		const refused = () => {
+			throw new Error("fetch failed");
+		};
+		const b = bus([stream], { streams: [stream.response, refused, liveStream().response] });
+		const { opencode } = await connected({ sleep: async () => {} }, b);
+		stream.close();
+		await until(() => connections(opencode).filter(({ state }) => state === "connected").length === 2);
+		expect(readFileSync(logFile(), "utf8")).toContain("fetch failed");
+		expect(reports(opencode)).toEqual([]);
+	});
+
 	test("a rejected token withdraws the tools, and the event says there are none", async () => {
 		const opencode = await started(bus([]));
 		await opencode.prompt("ses_root", "hello");
 		await until(() => connections(opencode).length === 1);
 		expect(connections(opencode)).toEqual([{ state: "logged-out", agent: "worker-1", space: "demo", tools: [] }]);
 		expect(opencode.tools().size).toBe(0);
+		expect(reports(opencode)).toEqual(["till-muellers.agent-message-bus: token rejected; bus tools deactivated"]);
 		expect(await opencode.rpc("status", {})).toEqual({ active: false, state: "logged-out", agent: "worker-1", space: "demo", tools: [], settings: SETTINGS });
 	});
 
@@ -361,7 +442,7 @@ describe("connection", () => {
 		b.streams[1]!.push(entry(2, { type: "topic_message", topic: "dev", createdAt: "2026-11-08T10:30:00Z" }));
 		await until(() => acks(b).length === 1);
 		expect(acks(b)).toEqual([{ upTo: 2 }]);
-		expect(entryIds(opencode)).toEqual([[1], [2]]);
+		expect(entryIds(opencode)).toEqual([1, 2]);
 		expect(opencode.admitted.map(message => message.sessionID)).toEqual(["ses_root", "ses_root"]);
 		expect(reports(opencode)).toEqual([]);
 	});
