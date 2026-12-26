@@ -1,0 +1,8 @@
+{
+	"name": "@till-muellers/agent-message-bus-opencode",
+	"version": "0.1.0",
+	"description": "opencode plugin for agent-message-bus: the messaging tools of one space and the inbox delivered into the running session",
+	"private": true,
+	"type": "module",
+	"exports": "./index.js"
+}

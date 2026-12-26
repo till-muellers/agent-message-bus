@@ -3,15 +3,15 @@
  * (`docs/design/arch/client.md` §1, `docs/design/specs/pi-adapter/analysis.md` §7.2).
  *
  * The host-neutral client library is `extension/client/<folder>/`; everything that puts an agent on the bus uses it. The
- * omp package keeps its own modules under `extension/lib/<folder>/`; the pi package (`extension/pi/`) is an adapter
- * (`index.ts`, `adapter/`). A folder name means the same layer in the library and in the omp package, so the omp
+ * omp package keeps its own modules under `extension/lib/<folder>/`; the pi package (`extension/pi/`) and the opencode
+ * package (`extension/opencode/`) are adapters (`index.ts`, `adapter/`). A folder name means the same layer in the library and in the omp package, so the omp
  * package's `connection/` may import the library's `bus/` as it imported its own; only `session/` differs, which in the
  * library is one agent's bus session behind a harness (`client/session`). The graph rules hold across both: the import
  * graph stays acyclic, `bus/` and `process/` stay leaves, `render/` does not reach into `delivery/`, only
  * `render/entry-label.ts` interprets the entry types (§4.2), only the wiring roots see the whole graph, and the allowed
  * edges between folders are exactly the ones `client.md` §1.3 lists. The package boundary: the library imports nothing
  * outside itself and no harness SDK, and only its `session/` imports `typebox`; the omp package is installed without
- * `typebox`, so it imports no `client/session`, nor `client/index.ts`, which exports it; the pi package imports nothing
+ * `typebox`, so it imports no `client/session`, nor `client/index.ts`, which exports it; an adapter package imports nothing
  * but itself and the library. The MCP server (`extension/mcp/`) is flat modules wired by its `index.ts`, importing only
  * itself, the library and Node's builtins, and imported by nobody.
  * Test files mirror those folders, and only `fakes.ts` (`useTempDirs`, which removes them) makes temp dirs.
@@ -22,7 +22,6 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 const EXTENSION = join(ROOT, "extension");
-const PI = join(EXTENSION, "pi");
 const CLIENT = join(EXTENSION, "client");
 const TESTS = join(ROOT, "tests");
 
@@ -127,17 +126,29 @@ const PI_ROOT_TESTS: Record<string, true> = {
 	"settings.test.ts": true,
 };
 
+/** The test files that live in `tests/opencode/` itself: the opencode double and the suite of the opencode package. */
+const OPENCODE_ROOT_TESTS: Record<string, true> = {
+	"fake-opencode.ts": true,
+	"index.test.ts": true,
+};
+
 /** The modules allowed to see the whole graph: the wiring roots of the packages and the omp session. */
 const ROOTS: Record<string, true> = {
 	"index.ts": true,
 	"lib/session/session.ts": true,
 	"client/index.ts": true,
 	"pi/index.ts": true,
+	"opencode/index.ts": true,
 	"mcp/index.ts": true,
 };
 
-/** The folder of the pi package's adapter modules: they wire the host-neutral modules into pi. */
+/** The folder of an adapter package's modules: they wire the host-neutral modules into its harness. */
 const ADAPTER = "adapter";
+
+/** The adapter packages and the test files that live in the root of their test folder. */
+const ADAPTERS = { pi: PI_ROOT_TESTS, opencode: OPENCODE_ROOT_TESTS };
+type AdapterPackage = keyof typeof ADAPTERS;
+const isAdapter = (name: string): name is AdapterPackage => Object.hasOwn(ADAPTERS, name);
 
 /** The folder of the MCP server's modules: flat files that wire the host-neutral modules into an MCP stdio server. */
 const MCP = "mcp";
@@ -149,7 +160,7 @@ interface Module {
 	/** Path relative to `extension/`, with `/` separators. */
 	rel: string;
 	/** The package the module belongs to. */
-	pkg: "omp" | "client" | "pi" | "mcp";
+	pkg: "omp" | "client" | "mcp" | AdapterPackage;
 	/** The feature folder the module lives in; `""` while it sits flat in its package, `index` for a wiring root. */
 	folder: string;
 	/** The file's absolute path. */
@@ -199,7 +210,7 @@ function modules(): Module[] {
 		const base = { rel: parts.join("/"), path };
 		if (parts[0] === MCP) return { ...base, pkg: MCP, folder: mcpFolderOf(parts) };
 		if (parts[0] === "client") return { ...base, pkg: "client", folder: clientFolderOf(parts) };
-		if (parts[0] === "pi") return { ...base, pkg: "pi", folder: folderOf(parts.slice(1)) };
+		if (isAdapter(parts[0])) return { ...base, pkg: parts[0], folder: folderOf(parts.slice(1)) };
 		return { ...base, pkg: "omp", folder: folderOf(parts) };
 	});
 }
@@ -318,7 +329,7 @@ describe("extension layout", () => {
 			const from = BY_PATH.get(edge.from);
 			const to = BY_PATH.get(edge.to);
 			if (!from || !to || from.folder === to.folder) return false;
-			// The wiring roots and the pi adapter wire the folders together; the allowed set describes the edges between the folders.
+			// The wiring roots and the adapters wire the folders together; the allowed set describes the edges between the folders.
 			if (ROOTS[from.rel] || from.folder === ADAPTER || from.folder === MCP) return false;
 			return !GRAPH_EDGES[`${from.folder}>${to.folder}`];
 		}).map(edge => {
@@ -342,8 +353,8 @@ describe("extension layout", () => {
 });
 
 describe("package boundary", () => {
-	test("the pi package imports only itself and the library", () => {
-		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === "pi" && !edge.to.startsWith(PI + sep) && !edge.to.startsWith(CLIENT + sep));
+	test.each(Object.keys(ADAPTERS))("the %s package imports only itself and the library", name => {
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === name && !edge.to.startsWith(join(EXTENSION, name) + sep) && !edge.to.startsWith(CLIENT + sep));
 		expect(show(offenders)).toEqual([]);
 	});
 
@@ -361,8 +372,8 @@ describe("package boundary", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	test("the pi package imports no omp SDK", () => {
-		const offenders = MODULES.filter(module => module.pkg === "pi").flatMap(module =>
+	test("the adapter packages import no omp SDK", () => {
+		const offenders = MODULES.filter(module => isAdapter(module.pkg)).flatMap(module =>
 			importsOf(module.path, true)
 				.filter(spec => spec.startsWith("@oh-my-pi/"))
 				.map(spec => `${module.rel}: ${spec}`),
@@ -370,11 +381,11 @@ describe("package boundary", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	test("the omp package imports nothing of the pi package and nothing of the library that needs typebox", () => {
+	test("the omp package imports nothing of the adapter packages and nothing of the library that needs typebox", () => {
 		const offenders = EDGES.filter(edge => {
 			const to = BY_PATH.get(edge.to);
 			if (BY_PATH.get(edge.from)?.pkg !== "omp" || to === undefined) return false;
-			return to.pkg === "pi" || to.folder === CLIENT_SESSION || to.rel === "client/index.ts";
+			return isAdapter(to.pkg) || to.folder === CLIENT_SESSION || to.rel === "client/index.ts";
 		});
 		expect(show(offenders)).toEqual([]);
 	});
@@ -412,11 +423,11 @@ function testsFolder(rel: string, extensionDir: string): boolean {
 	});
 }
 
-/** Whether a test file below `tests/pi/` sits where the pi module it tests sits. */
-function piTestPlaced(rel: string): boolean {
+/** Whether a test file of an adapter package sits where the module it tests sits. */
+function adapterTestPlaced(rel: string, name: AdapterPackage): boolean {
 	const parts = rel.split("/").slice(1);
-	if (parts.length === 1) return PI_ROOT_TESTS[parts[0]] === true;
-	if (parts[0] === ADAPTER && parts.length === 2) return testsFolder(rel, join(PI, ADAPTER));
+	if (parts.length === 1) return ADAPTERS[name][parts[0]] === true;
+	if (parts[0] === ADAPTER && parts.length === 2) return testsFolder(rel, join(EXTENSION, name, ADAPTER));
 	return false;
 }
 
@@ -427,7 +438,7 @@ describe("test layout", () => {
 			.filter(rel => {
 				if (!rel.includes("/")) return !ROOT_TESTS[rel];
 				const [folder] = rel.split("/");
-				if (folder === "pi") return !piTestPlaced(rel);
+				if (isAdapter(folder)) return !adapterTestPlaced(rel, folder);
 				if (folder === "client") return rel.split("/").length !== 3 || !testsFolder(rel, join(CLIENT, rel.split("/")[1]));
 				if (folder === MCP) return rel.split("/").length !== 2 || !testsFolder(rel, join(EXTENSION, MCP));
 				if (!FOLDERS[folder]) return true;

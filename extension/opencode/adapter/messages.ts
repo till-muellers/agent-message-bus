@@ -1,0 +1,40 @@
+/**
+ * Bus entries as messages of an opencode session. Each entry is one message with an id of its own: opencode keeps its
+ * inbox across a restart and the bus server replays what was not acknowledged, and opencode takes a message id only
+ * once, so an entry that comes again is not read twice. Several posts in one notice are therefore split, because after
+ * a restart they can be grouped differently.
+ */
+import { createHash } from "node:crypto";
+import { type BusConfig, type BusMessage, type Entry, envelopeOptions, EXTENSION_NAME, noticeMessage } from "../../client/index.ts";
+
+export interface EntryMessage {
+	entry: Entry;
+	id: string;
+	text: string;
+	/** What the transcript shows. */
+	description: string;
+	/** opencode shows it to the hooks, not to the model. */
+	metadata: Record<typeof EXTENSION_NAME, { entryIds: number[] }>;
+}
+
+/** An id opencode has used in one session is refused in another, so the session is part of it. */
+function messageId({ serverUrl, space, name }: BusConfig, sessionID: string, entryId: number): string {
+	const connection = createHash("sha256").update(JSON.stringify([serverUrl, space, name, sessionID])).digest("hex");
+	return `msg_bus${connection.slice(0, 16)}_${entryId}`;
+}
+
+export function entryMessages(config: BusConfig, sessionID: string, message: BusMessage): EntryMessage[] {
+	const { entries } = message.details;
+	return entries.map(entry => ({
+		entry,
+		id: messageId(config, sessionID, entry.id),
+		text: entries.length === 1 ? message.content : noticeMessage([entry], envelopeOptions(config)).content,
+		description: `Message bus: ${entry.type.replaceAll("_", " ")} from ${entry.from}`,
+		metadata: { [EXTENSION_NAME]: { entryIds: [entry.id] } },
+	}));
+}
+
+/** The ids of the entries among the messages of a model request. */
+export function entryIdsOf(messages: readonly { metadata?: Record<string, unknown> }[]): number[] {
+	return messages.flatMap(({ metadata }) => (metadata?.[EXTENSION_NAME] as { entryIds: number[] } | undefined)?.entryIds ?? []);
+}
