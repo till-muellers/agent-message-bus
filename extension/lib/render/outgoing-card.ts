@@ -6,7 +6,7 @@
  * the arguments are complete, the sender is fixed for them, so a redraw after `/bus promote` or `/bus logout` still
  * names the agent that sent the message.
  */
-import type { SendKind } from "../../pi/lib/render/send-receipt.ts";
+import type { SendKind } from "../../client/render/send-receipt.ts";
 import type { CardComponents, CardTheme } from "./entry-card.ts";
 import { bodyLines, printable } from "./quote.ts";
 

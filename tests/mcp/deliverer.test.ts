@@ -1,6 +1,6 @@
 /** The deliverer: one message at a time, in order, retried with backoff until it is handed over. */
 import { describe, expect, test } from "bun:test";
-import { type BusMessage, busMessage } from "../../extension/pi/lib/render/details.ts";
+import { type BusMessage, busMessage } from "../../extension/client/render/details.ts";
 import { createDeliverer } from "../../extension/mcp/deliverer.ts";
 import { entry } from "../fakes.ts";
 

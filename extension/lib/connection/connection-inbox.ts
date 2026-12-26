@@ -5,18 +5,18 @@
  * are the participants the sender reach knew.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { BusClient } from "../../pi/lib/bus/client.ts";
-import type { ActiveCredentials } from "../../pi/lib/bus/credentials.ts";
-import { NOT_LOGGED_IN } from "../../pi/lib/bus/errors.ts";
-import { createAcker } from "../../pi/lib/delivery/acker.ts";
-import type { BusEvents } from "../../pi/lib/delivery/bus-events.ts";
-import { phaseOf } from "../../pi/lib/delivery/delivery-class.ts";
+import type { BusClient } from "../../client/bus/client.ts";
+import type { ActiveCredentials } from "../../client/bus/credentials.ts";
+import { NOT_LOGGED_IN } from "../../client/bus/errors.ts";
+import { createAcker } from "../../client/delivery/acker.ts";
+import type { BusEvents } from "../../client/delivery/bus-events.ts";
+import { phaseOf } from "../../client/delivery/delivery-class.ts";
 import { mechanismFor } from "../delivery/delivery-class.ts";
-import { createInboxLedger, type InboxLedger } from "../../pi/lib/delivery/inbox-ledger.ts";
-import type { InboxLoopOptions } from "../../pi/lib/delivery/inbox-loop.ts";
-import { createInboxRunner } from "../../pi/lib/delivery/inbox-runner.ts";
-import { createSenderReach, participantsReader } from "../../pi/lib/delivery/sender-reach.ts";
-import { serverWait, type WaitDeps } from "../../pi/lib/delivery/bus-wait.ts";
+import { createInboxLedger, type InboxLedger } from "../../client/delivery/inbox-ledger.ts";
+import type { InboxLoopOptions } from "../../client/delivery/inbox-loop.ts";
+import { createInboxRunner } from "../../client/delivery/inbox-runner.ts";
+import { createSenderReach, participantsReader } from "../../client/delivery/sender-reach.ts";
+import { serverWait, type WaitDeps } from "../../client/delivery/bus-wait.ts";
 import { createUnreadPosts, type UnreadPosts } from "../render/status-line.ts";
 import type { SessionView } from "./session-view.ts";
 

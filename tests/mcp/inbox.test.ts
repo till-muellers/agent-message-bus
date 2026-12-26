@@ -1,7 +1,7 @@
 /** The MCP server's inbox: every streamed entry handed to the delivery, acked only once it was delivered, never twice. */
 import { describe, expect, test } from "bun:test";
-import { createClient } from "../../extension/pi/lib/bus/client.ts";
-import type { BusMessage } from "../../extension/pi/lib/render/details.ts";
+import { createClient } from "../../extension/client/bus/client.ts";
+import type { BusMessage } from "../../extension/client/render/details.ts";
 import { createMcpInbox } from "../../extension/mcp/inbox.ts";
 import { callsTo, entry, errorResponse, fakeBus, type FakeBusOptions, frame, liveStream, noSleep, streamOf, until, URL_ } from "../fakes.ts";
 

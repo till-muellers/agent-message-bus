@@ -1,17 +1,19 @@
 /**
- * Layout fitness: the module folders of the two packages under `extension/` and the import graph between them
+ * Layout fitness: the module folders of the packages under `extension/` and the import graph between them
  * (`docs/design/arch/client.md` §1, `docs/design/specs/pi-adapter/analysis.md` §7.2).
  *
- * The omp package keeps its modules under `extension/lib/<folder>/`; the pi package (`extension/pi/`) holds the
- * host-neutral modules under `extension/pi/lib/<folder>/` and its adapter (`index.ts`, `adapter/`). A folder name means
- * the same layer in both trees, so the omp package's `connection/` may import the pi package's `bus/` as it imported its
- * own. The graph rules hold across both: the import graph stays acyclic, `bus/` and `process/` stay leaves, `render/`
- * does not reach into `delivery/`, only `render/entry-label.ts` interprets the entry types (§4.2), only the wiring roots
- * see the whole graph, and the allowed edges between folders are exactly the ones `client.md` §1.3 lists. The package
- * boundary: the pi package imports nothing outside `extension/pi/`, its `lib/` imports no harness SDK and nothing of
- * an adapter, and the omp package reaches into the pi package only through `extension/pi/lib/`. The MCP server
- * (`extension/mcp/`) is a third package: flat modules wired by its `index.ts`, importing only itself, the pi package's
- * `lib/` and Node's builtins, and imported by nobody.
+ * The host-neutral client library is `extension/client/<folder>/`; everything that puts an agent on the bus uses it. The
+ * omp package keeps its own modules under `extension/lib/<folder>/`; the pi package (`extension/pi/`) is an adapter
+ * (`index.ts`, `adapter/`). A folder name means the same layer in the library and in the omp package, so the omp
+ * package's `connection/` may import the library's `bus/` as it imported its own; only `session/` differs, which in the
+ * library is one agent's bus session behind a harness (`client/session`). The graph rules hold across both: the import
+ * graph stays acyclic, `bus/` and `process/` stay leaves, `render/` does not reach into `delivery/`, only
+ * `render/entry-label.ts` interprets the entry types (§4.2), only the wiring roots see the whole graph, and the allowed
+ * edges between folders are exactly the ones `client.md` §1.3 lists. The package boundary: the library imports nothing
+ * outside itself and no harness SDK, and only its `session/` imports `typebox`; the omp package is installed without
+ * `typebox`, so it imports no `client/session`, nor `client/index.ts`, which exports it; the pi package imports nothing
+ * but itself and the library. The MCP server (`extension/mcp/`) is flat modules wired by its `index.ts`, importing only
+ * itself, the library and Node's builtins, and imported by nobody.
  * Test files mirror those folders, and only `fakes.ts` (`useTempDirs`, which removes them) makes temp dirs.
  */
 import { describe, expect, test } from "bun:test";
@@ -21,6 +23,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 const ROOT = resolve(import.meta.dir, "..");
 const EXTENSION = join(ROOT, "extension");
 const PI = join(EXTENSION, "pi");
+const CLIENT = join(EXTENSION, "client");
 const TESTS = join(ROOT, "tests");
 
 /** The feature folders of the omp package's `lib/` (`client.md` §1.1). */
@@ -41,8 +44,12 @@ const FOLDERS: Record<string, true> = {
 	shared: true,
 };
 
-/** The folders of the pi package's host-neutral `lib/` (analysis.md §7.2). */
-const PI_LIB_FOLDERS: Record<string, true> = {
+/** The library's folder that puts the others together to one agent's bus session behind a harness. */
+const CLIENT_SESSION = "client/session";
+
+/** The folders of the host-neutral client library (analysis.md §7.2). */
+const CLIENT_FOLDERS: Record<string, true> = {
+	[CLIENT_SESSION]: true,
 	bus: true,
 	connection: true,
 	delivery: true,
@@ -91,28 +98,40 @@ const GRAPH_EDGES: Record<string, true> = {
 	"spawn>tools": true,
 	"version>process": true,
 	"bus>shared": true,
+	[`${CLIENT_SESSION}>bus`]: true,
+	[`${CLIENT_SESSION}>connection`]: true,
+	[`${CLIENT_SESSION}>context`]: true,
+	[`${CLIENT_SESSION}>delivery`]: true,
+	[`${CLIENT_SESSION}>render`]: true,
 };
 
 /** The test files that live in `tests/` itself: the shared doubles and the suites of the wiring root and the repo. */
 const ROOT_TESTS: Record<string, true> = {
+	"bundle.test.ts": true,
 	"fakes.ts": true,
 	"index.test.ts": true,
 	"layout.test.ts": true,
 	"package.test.ts": true,
+	"server-tools.ts": true,
 	"workflows.test.ts": true,
 };
 
-/** The test files that live in `tests/pi/` itself: the pi double and the suite of the pi package's wiring root. */
+/** The test files that live in `tests/pi/` itself: the pi doubles and the suites of the pi package as a whole. */
 const PI_ROOT_TESTS: Record<string, true> = {
+	"bus-wait.test.ts": true,
 	"fake-pi.ts": true,
 	"index.test.ts": true,
 	"package.test.ts": true,
+	"parity.test.ts": true,
+	"parity.ts": true,
+	"settings.test.ts": true,
 };
 
-/** The modules allowed to see the whole graph: the wiring roots of both packages and the omp session. */
+/** The modules allowed to see the whole graph: the wiring roots of the packages and the omp session. */
 const ROOTS: Record<string, true> = {
 	"index.ts": true,
 	"lib/session/session.ts": true,
+	"client/index.ts": true,
 	"pi/index.ts": true,
 	"mcp/index.ts": true,
 };
@@ -123,16 +142,15 @@ const ADAPTER = "adapter";
 /** The folder of the MCP server's modules: flat files that wire the host-neutral modules into an MCP stdio server. */
 const MCP = "mcp";
 
-/** The bare imports of a harness SDK; the host-neutral modules import none of them. */
-const HARNESS_SDK = /^(?:@oh-my-pi\/|@earendil-works\/|@mariozechner\/|typebox(?:\/|$))/;
+const TYPEBOX = /^typebox(?:\/|$)/;
 
 /** A module of the extension. */
 interface Module {
 	/** Path relative to `extension/`, with `/` separators. */
 	rel: string;
 	/** The package the module belongs to. */
-	pkg: "omp" | "pi" | "mcp";
-	/** The feature folder the module lives in; `""` while it sits flat in a `lib/`, `index` for a wiring root. */
+	pkg: "omp" | "client" | "pi" | "mcp";
+	/** The feature folder the module lives in; `""` while it sits flat in its package, `index` for a wiring root. */
 	folder: string;
 	/** The file's absolute path. */
 	path: string;
@@ -162,19 +180,27 @@ function folderOf(parts: readonly string[]): string {
 	return parts[0] === ADAPTER ? ADAPTER : "index";
 }
 
+/** The folder of a library module: `client/<folder>/`, the public surface `index`; `""` for any other flat file. */
+function clientFolderOf(parts: readonly string[]): string {
+	if (parts.length === 2) return parts[1] === "index.ts" ? "index" : "";
+	return parts[1] === "session" ? CLIENT_SESSION : parts[1];
+}
+
 /** The folder of an MCP server module: flat in `extension/mcp/`, the wiring root `index`; `""` when nested. */
 function mcpFolderOf(parts: readonly string[]): string {
 	if (parts.length !== 2) return "";
 	return parts[1] === "index.ts" ? "index" : MCP;
 }
 
-/** The modules of the three packages. */
+/** The modules of the packages. */
 function modules(): Module[] {
 	return tsFiles(EXTENSION).map(path => {
 		const parts = relative(EXTENSION, path).split(sep);
-		const pkg = parts[0] === "pi" || parts[0] === MCP ? parts[0] : "omp";
-		const folder = pkg === MCP ? mcpFolderOf(parts) : folderOf(pkg === "pi" ? parts.slice(1) : parts);
-		return { rel: parts.join("/"), pkg, folder, path };
+		const base = { rel: parts.join("/"), path };
+		if (parts[0] === MCP) return { ...base, pkg: MCP, folder: mcpFolderOf(parts) };
+		if (parts[0] === "client") return { ...base, pkg: "client", folder: clientFolderOf(parts) };
+		if (parts[0] === "pi") return { ...base, pkg: "pi", folder: folderOf(parts.slice(1)) };
+		return { ...base, pkg: "omp", folder: folderOf(parts) };
 	});
 }
 
@@ -201,15 +227,12 @@ const MODULES = modules();
 const BY_PATH = new Map(MODULES.map(module => [module.path, module]));
 const EDGES = moduleEdges();
 
-/** Whether a module is one of the pi package's host-neutral modules. */
-const isPiLib = (module: Module): boolean => module.rel.startsWith("pi/lib/");
-
 /** The edges as `from -> to`, relative to `extension/`. */
 const show = (edges: readonly Edge[]): string[] => edges.map(edge => `${relative(EXTENSION, edge.from)} -> ${relative(EXTENSION, edge.to)}`);
 
-/** The folders that hold at least one module. */
+/** The folders that hold at least one module; without `client/session`, which the omp package never reaches. */
 function usedFolders(): string[] {
-	return [...new Set(MODULES.map(module => module.folder))].filter(folder => folder !== "" && folder !== "index" && folder !== ADAPTER && folder !== MCP);
+	return [...new Set(MODULES.map(module => module.folder))].filter(folder => !["", "index", ADAPTER, MCP, CLIENT_SESSION].includes(folder));
 }
 
 /** The folders a module reaches, directly or through another module. */
@@ -234,7 +257,8 @@ describe("extension layout", () => {
 	test("every module file lives in a feature folder", () => {
 		const loose = MODULES.filter(module => {
 			if (module.folder === "index" || module.folder === ADAPTER || module.folder === MCP) return false;
-			return module.pkg === "pi" ? !PI_LIB_FOLDERS[module.folder] : !FOLDERS[module.folder];
+			if (module.pkg === "omp") return !FOLDERS[module.folder];
+			return module.pkg !== "client" || !CLIENT_FOLDERS[module.folder];
 		}).map(module => module.rel);
 		expect(loose).toEqual([]);
 	});
@@ -283,7 +307,7 @@ describe("extension layout", () => {
 
 	test("only bus/entry.ts and render/entry-label.ts name the entry types", () => {
 		const types = /\b(direct_message|topic_message|topic_closed|thread_post|thread_removed|blackboard_removed)\b/;
-		const offenders = MODULES.filter(module => module.rel !== "pi/lib/bus/entry.ts" && module.rel !== "pi/lib/render/entry-label.ts")
+		const offenders = MODULES.filter(module => module.rel !== "client/bus/entry.ts" && module.rel !== "client/render/entry-label.ts")
 			.filter(module => types.test(readFileSync(module.path, "utf8")))
 			.map(module => module.rel);
 		expect(offenders).toEqual([]);
@@ -318,22 +342,22 @@ describe("extension layout", () => {
 });
 
 describe("package boundary", () => {
-	test("the pi package imports nothing outside extension/pi/", () => {
-		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === "pi" && !edge.to.startsWith(PI + sep));
+	test("the pi package imports only itself and the library", () => {
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === "pi" && !edge.to.startsWith(PI + sep) && !edge.to.startsWith(CLIENT + sep));
 		expect(show(offenders)).toEqual([]);
 	});
 
-	test("the host-neutral modules import nothing of an adapter", () => {
-		const offenders = EDGES.filter(edge => {
-			const from = BY_PATH.get(edge.from);
-			const to = BY_PATH.get(edge.to);
-			return from !== undefined && isPiLib(from) && (to === undefined || !isPiLib(to));
-		});
+	test("the library imports nothing outside itself", () => {
+		const offenders = EDGES.filter(edge => BY_PATH.get(edge.from)?.pkg === "client" && BY_PATH.get(edge.to)?.pkg !== "client");
 		expect(show(offenders)).toEqual([]);
 	});
 
-	test("the host-neutral modules import no harness SDK", () => {
-		const offenders = MODULES.filter(isPiLib).flatMap(module => importsOf(module.path, true).filter(spec => HARNESS_SDK.test(spec)).map(spec => `${module.rel}: ${spec}`));
+	test("the library imports no package but typebox, and that only in session/", () => {
+		const offenders = MODULES.filter(module => module.pkg === "client").flatMap(module =>
+			importsOf(module.path, true)
+				.filter(spec => !spec.startsWith("node:") && !(TYPEBOX.test(spec) && module.folder === CLIENT_SESSION))
+				.map(spec => `${module.rel}: ${spec}`),
+		);
 		expect(offenders).toEqual([]);
 	});
 
@@ -346,20 +370,20 @@ describe("package boundary", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	test("the omp package reaches the pi package only through its lib/", () => {
+	test("the omp package imports nothing of the pi package and nothing of the library that needs typebox", () => {
 		const offenders = EDGES.filter(edge => {
-			const from = BY_PATH.get(edge.from);
 			const to = BY_PATH.get(edge.to);
-			return from?.pkg === "omp" && to?.pkg === "pi" && !isPiLib(to);
+			if (BY_PATH.get(edge.from)?.pkg !== "omp" || to === undefined) return false;
+			return to.pkg === "pi" || to.folder === CLIENT_SESSION || to.rel === "client/index.ts";
 		});
 		expect(show(offenders)).toEqual([]);
 	});
 
-	test("the mcp package imports only itself and the pi package's lib/", () => {
+	test("the mcp package imports only itself and the library", () => {
 		const offenders = EDGES.filter(edge => {
 			if (BY_PATH.get(edge.from)?.pkg !== MCP || edge.to.endsWith(".json")) return false;
 			const to = BY_PATH.get(edge.to);
-			return to === undefined || (to.pkg !== MCP && !isPiLib(to));
+			return to === undefined || (to.pkg !== MCP && to.pkg !== "client");
 		});
 		expect(show(offenders)).toEqual([]);
 	});
@@ -393,7 +417,6 @@ function piTestPlaced(rel: string): boolean {
 	const parts = rel.split("/").slice(1);
 	if (parts.length === 1) return PI_ROOT_TESTS[parts[0]] === true;
 	if (parts[0] === ADAPTER && parts.length === 2) return testsFolder(rel, join(PI, ADAPTER));
-	if (parts[0] === "lib" && parts.length === 3 && PI_LIB_FOLDERS[parts[1]]) return testsFolder(rel, join(PI, "lib", parts[1]));
 	return false;
 }
 
@@ -405,6 +428,7 @@ describe("test layout", () => {
 				if (!rel.includes("/")) return !ROOT_TESTS[rel];
 				const [folder] = rel.split("/");
 				if (folder === "pi") return !piTestPlaced(rel);
+				if (folder === "client") return rel.split("/").length !== 3 || !testsFolder(rel, join(CLIENT, rel.split("/")[1]));
 				if (folder === MCP) return rel.split("/").length !== 2 || !testsFolder(rel, join(EXTENSION, MCP));
 				if (!FOLDERS[folder]) return true;
 				return !testsFolder(rel, join(EXTENSION, "lib", folder));

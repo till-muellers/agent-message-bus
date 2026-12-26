@@ -1,7 +1,7 @@
 /** The delivery command: an incoming message handed to a configured program, its body on stdin. */
 import { describe, expect, test } from "bun:test";
-import type { RunOptions } from "../../extension/pi/lib/process/runner.ts";
-import { busMessage } from "../../extension/pi/lib/render/details.ts";
+import type { RunOptions } from "../../extension/client/process/runner.ts";
+import { busMessage } from "../../extension/client/render/details.ts";
 import { commandDelivery, subjectOf } from "../../extension/mcp/delivery-command.ts";
 import { entry } from "../fakes.ts";
 

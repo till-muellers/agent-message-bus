@@ -1,6 +1,6 @@
 /** omp's mechanism table: how each delivery class enters an omp session in each phase (`client.md` §3.2). */
 import { describe, expect, test } from "bun:test";
-import type { SessionPhase } from "../../extension/pi/lib/delivery/delivery-class.ts";
+import type { SessionPhase } from "../../extension/client/delivery/delivery-class.ts";
 import { mechanismFor } from "../../extension/lib/delivery/delivery-class.ts";
 
 const PHASES: SessionPhase[] = ["interactive-busy", "interactive-idle", "oneshot-busy", "oneshot-idle"];

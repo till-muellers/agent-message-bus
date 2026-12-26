@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0]
+
+- The package is one bundled file, `dist/index.js`, built from this folder and the client library it shares with the repository's other bus clients. Tools, settings, command, channels and behaviour are those of 0.7.1.
+- It has its own version and release: the tag `pi-v<version>` no longer needs a server release.
+
 ## [0.7.1]
 
 - A run without tools (`--no-tools`, as Orca starts a bot's nightly tidy-up) stays off the bus: it opens no stream and so no longer takes the agent's inbox from the session that can answer; companion calls are refused as while inactive.

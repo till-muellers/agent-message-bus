@@ -2,12 +2,12 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FetchLike, RemoteTool } from "../../extension/pi/lib/bus/client.ts";
-import type { Entry } from "../../extension/pi/lib/bus/entry.ts";
-import type { JsonSchema } from "../../extension/pi/lib/bus/json-schema.ts";
-import { LEDGER_TOOLS } from "../../extension/pi/adapter/ledger.ts";
-import { callsTo, entry, errorResponse, fakeBus, type FakeBusOptions, fakeEvents, liveStream, URL_, useTempDirs } from "../fakes.ts";
-import { type FakePi, fakePi, type FakePiOptions, freshState, load, until } from "./fake-pi.ts";
+import type { FetchLike, RemoteTool } from "../../extension/client/bus/client.ts";
+import type { Entry } from "../../extension/client/bus/entry.ts";
+import type { JsonSchema } from "../../extension/client/bus/json-schema.ts";
+import { LEDGER_TOOLS } from "../../extension/client/session/ledger.ts";
+import { callsTo, entry, errorResponse, fakeBus, type FakeBusOptions, fakeEvents, liveStream, until, URL_, useTempDirs } from "../fakes.ts";
+import { type FakePi, fakePi, type FakePiOptions, freshState, load } from "./fake-pi.ts";
 
 const tempDir = useTempDirs();
 const TOKEN = "amb_m_secret_token";
@@ -59,7 +59,7 @@ describe("settings", () => {
 		expect([...fake.tools.keys()]).toEqual(LEDGER_TOOLS);
 		const order = b.calls.map(call => call.url.slice(URL_.length));
 		expect(order.indexOf("/v1/tools")).toBeLessThan(order.indexOf("/v1/inbox/stream"));
-		expect(callsTo(b, "/v1/inbox/stream")[0].auth).toBe(`Bearer ${TOKEN}`);
+		expect(callsTo(b, "/v1/inbox/stream")[0]!.auth).toBe(`Bearer ${TOKEN}`);
 	});
 
 	test("no key and no fallback leave the extension silent: no tool, no stream, no notice", async () => {
@@ -94,7 +94,7 @@ describe("settings", () => {
 		const settings = { "agent-message-bus": { space: "demo", name: "worker-1" } };
 		await started({ settings }, b, { state: freshState({ url: URL_, token: "amb_m_env" }) });
 		await b.stream.opened;
-		expect(callsTo(b, "/v1/inbox/stream")[0].auth).toBe("Bearer amb_m_env");
+		expect(callsTo(b, "/v1/inbox/stream")[0]!.auth).toBe("Bearer amb_m_env");
 	});
 
 	test("a run without tools (--no-tools) stays off the bus: no request, no stream, no inbox, companions refused", async () => {
@@ -115,7 +115,7 @@ describe("settings", () => {
 		const b = bus({ tools: { bus_whoami: () => Response.json({ result: { ...MEMBER, name: "worker-2" } }) } });
 		const fake = await started({}, b);
 		await until(() => fake.notices.length > 0);
-		expect(fake.notices[0].message).toBe('agent-message-bus: the token belongs to "worker-2", not to the configured name "worker-1"');
+		expect(fake.notices[0]!.message).toBe('agent-message-bus: the token belongs to "worker-2", not to the configured name "worker-1"');
 		expect(fake.tools.size).toBe(0);
 		expect(callsTo(b, "/v1/inbox/stream")).toEqual([]);
 	});
@@ -221,7 +221,7 @@ describe("delivery", () => {
 		const { fake, b } = await streaming();
 		b.stream.push(direct(1));
 		await until(() => fake.sent.length === 1);
-		const [{ message, options }] = fake.sent;
+		const { message, options } = fake.sent[0]!;
 		expect(options).toEqual({ deliverAs: "steer", triggerTurn: true });
 		expect(message.customType).toBe("agent-bus");
 		expect(message.display).toBe(true);
@@ -234,14 +234,21 @@ describe("delivery", () => {
 		const { fake, b } = await streaming({ mode: "print" });
 		b.stream.push(direct(1));
 		await until(() => fake.sent.length === 1);
-		expect(fake.sent[0].options).toEqual({ deliverAs: "nextTurn", triggerTurn: false });
+		expect(fake.sent[0]!.options).toEqual({ deliverAs: "nextTurn", triggerTurn: false });
+	});
+
+	test("a deferred entry does not wake an idle session", async () => {
+		const { fake, b } = await streaming();
+		b.stream.push(entry(1, { type: "topic_closed", topic: "dev", class: "deferred" }));
+		await until(() => fake.sent.length === 1);
+		expect(fake.sent[0]!.options).toEqual({ deliverAs: "nextTurn", triggerTurn: false });
 	});
 
 	test("reply hints can be switched off", async () => {
 		const { fake, b } = await streaming({ settings: { "agent-message-bus": { ...SETTINGS["agent-message-bus"], replyHints: false } } });
 		b.stream.push(direct(1));
 		await until(() => fake.sent.length === 1);
-		expect(fake.sent[0].message.content).not.toContain("Reply:");
+		expect(fake.sent[0]!.message.content).not.toContain("Reply:");
 	});
 
 	test("an entry is acked only after a model request carried it, and the context block goes first", async () => {
@@ -249,13 +256,13 @@ describe("delivery", () => {
 		b.stream.push(direct(1));
 		await until(() => fake.sent.length === 1);
 		expect(callsTo(b, "/v1/tools/bus_inbox_ack")).toEqual([]);
-		const request = [{ role: "custom", customType: "agent-bus", details: fake.sent[0].message.details }];
+		const request = [{ role: "custom", customType: "agent-bus", details: fake.sent[0]!.message.details }];
 		const [result] = (await fake.emit("context", { messages: request })) as { messages: { customType: string; content: string }[] }[];
-		expect(result.messages[0].customType).toBe("agent-bus-context");
-		expect(result.messages[0].content).toContain("You are member `worker-1`");
-		expect(result.messages[0].content).toContain("Every bus tool acts in space `demo`.");
+		expect(result!.messages[0]!.customType).toBe("agent-bus-context");
+		expect(result!.messages[0]!.content).toContain("You are member `worker-1`");
+		expect(result!.messages[0]!.content).toContain("Every bus tool acts in space `demo`.");
 		await until(() => callsTo(b, "/v1/tools/bus_inbox_ack").length === 1);
-		expect(callsTo(b, "/v1/tools/bus_inbox_ack")[0].body).toEqual({ upTo: 1 });
+		expect(callsTo(b, "/v1/tools/bus_inbox_ack")[0]!.body).toEqual({ upTo: 1 });
 	});
 
 	test("with deferred exposure the context block names no tool and carries no guide", async () => {
@@ -263,7 +270,7 @@ describe("delivery", () => {
 		const fake = await started({ settings: { "agent-message-bus": { ...SETTINGS["agent-message-bus"], exposure: "deferred" } } }, b);
 		await b.stream.opened;
 		const [result] = (await fake.emit("context", { messages: [] })) as { messages: { customType: string; content: string }[] }[];
-		const block = result.messages[0].content;
+		const block = result!.messages[0]!.content;
 		expect(block).toContain("You are member `worker-1`");
 		expect(block).toContain("End your turn: bus entries start a turn by themselves.");
 		expect(LEDGER_TOOLS.filter(name => block.includes(name))).toEqual([]);
@@ -281,7 +288,7 @@ describe("delivery", () => {
 		const sleep = (_ms: number, signal: AbortSignal) => new Promise<void>(resolve => signal.addEventListener("abort", () => resolve()));
 		const fake = await started({ events }, b, { sleep });
 		await until(() => fake.notices.length > 0);
-		expect(fake.notices[0].message).toBe("agent-message-bus: another session is already connected as worker-1; inbox not delivered here");
+		expect(fake.notices[0]!.message).toBe("agent-message-bus: another session is already connected as worker-1; inbox not delivered here");
 		expect(seen).toContainEqual({ state: "conflict", agent: "worker-1", space: "demo" });
 		await fake.tools.get("bus_list_topics")?.execute("1", {}, undefined, undefined, fake.ctx as never);
 		expect(callsTo(b, "/v1/tools/bus_list_topics")).toHaveLength(1);
@@ -312,9 +319,9 @@ describe("delivery", () => {
 		b.stream.push(entry(1, { type: "topic_message", topic: "dev", from: "worker-2", createdAt: "2026-11-08T10:00:00Z" }));
 		b.stream.push(direct(2, { createdAt: "2026-11-08T10:00:01Z" }));
 		await until(() => fake.sent.length === 1);
-		expect(fake.sent[0].message.details.entryIds).toEqual([2]);
+		expect(fake.sent[0]!.message.details.entryIds).toEqual([2]);
 		await until(() => callsTo(b, "/v1/tools/bus_inbox_ack").length === 1);
-		expect(callsTo(b, "/v1/tools/bus_inbox_ack")[0].body).toEqual({ upTo: 1 });
+		expect(callsTo(b, "/v1/tools/bus_inbox_ack")[0]!.body).toEqual({ upTo: 1 });
 	});
 
 	test("session end closes the stream and touches nothing else on the bus", async () => {

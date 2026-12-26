@@ -5,9 +5,9 @@
  * since the output lines are the protocol.
  */
 import pkg from "../../package.json" with { type: "json" };
-import { createClient, type FetchLike } from "../pi/lib/bus/client.ts";
-import { abortableSleep, type InboxLoopOptions } from "../pi/lib/delivery/inbox-loop.ts";
-import type { Runner } from "../pi/lib/process/runner.ts";
+import { createClient, type FetchLike } from "../client/bus/client.ts";
+import { abortableSleep, type InboxLoopOptions } from "../client/delivery/inbox-loop.ts";
+import type { Runner } from "../client/process/runner.ts";
 import { type McpConfig, readConfig } from "./config.ts";
 import { connect } from "./connection.ts";
 import { commandDelivery } from "./delivery-command.ts";

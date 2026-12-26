@@ -1,7 +1,7 @@
 /** The one fake pi of the pi package's tests: the parts of `ExtensionAPI` and `ExtensionContext` the adapter uses, recorded. */
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { createBusExtension, type BusExtensionOptions } from "../../extension/pi/index.ts";
-import type { ProcessState } from "../../extension/pi/adapter/process-state.ts";
+import type { PiProcessState } from "../../extension/pi/adapter/process-state.ts";
 import { type FakeEvents, fakeEvents, noSleep } from "../fakes.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -91,20 +91,11 @@ export function fakePi(options: FakePiOptions = {}) {
 export type FakePi = ReturnType<typeof fakePi>;
 
 /** A fresh process: no fallback variables, no stream opened yet. */
-export const freshState = (env: ProcessState["env"] = {}): ProcessState => ({ env });
+export const freshState = (env: PiProcessState["env"] = {}): PiProcessState => ({ env });
 
 /** Loads the adapter into a fake pi, as pi's loader does: the factory first, then the runtime binds. */
 export function load(fake: FakePi, options: BusExtensionOptions = {}): FakePi {
 	createBusExtension({ sleep: noSleep, state: freshState(), env: {}, ...options })(fake.pi);
 	fake.state.loading = false;
 	return fake;
-}
-
-/** Resolves once `check` holds, polling the event loop; fails after `ms`. */
-export async function until(check: () => boolean, ms = 2000): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!check()) {
-		if (Date.now() > deadline) throw new Error("condition not reached");
-		await Bun.sleep(1);
-	}
 }

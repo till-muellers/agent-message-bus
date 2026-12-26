@@ -1,6 +1,6 @@
 /** The bus tools the MCP server offers: their list, the space filled in, and their result texts. */
 import { describe, expect, test } from "bun:test";
-import { BusError } from "../../extension/pi/lib/bus/client.ts";
+import { BusError } from "../../extension/client/bus/client.ts";
 import { busTools, createToolRunner, type ToolRunnerDeps } from "../../extension/mcp/tools.ts";
 import { entry } from "../fakes.ts";
 

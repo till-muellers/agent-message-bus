@@ -3,8 +3,8 @@
  * sender, the topic and the message filled in. The sender comes from the bus, never from the body, and nothing in the
  * body is filled in, so a template's fixed marker tells a bus message from what a person typed into the same chat.
  */
-import type { BusMessage } from "../pi/lib/render/details.ts";
-import { labelOf } from "../pi/lib/render/entry-label.ts";
+import type { BusMessage } from "../client/render/details.ts";
+import { labelOf } from "../client/render/entry-label.ts";
 
 /** One template per kind of entry; `{from}`, `{fromName}`, `{topic}`, `{topicName}`, `{body}`, `{envelope}` are filled in. */
 export interface TextTemplates {

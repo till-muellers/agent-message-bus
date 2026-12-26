@@ -16,5 +16,5 @@
 		"forceConsistentCasingInFileNames": true,
 		"skipLibCheck": true
 	},
-	"include": ["extension", "tests"]
+	"include": ["extension", "scripts", "tests"]
 }

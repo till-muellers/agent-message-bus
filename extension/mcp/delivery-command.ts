@@ -5,10 +5,10 @@
  * through the configured text templates, for a command that puts it into a chat as typed input. Exit code 0 means
  * delivered; anything else is a failure the deliverer retries. No shell is involved, so no value is ever interpreted.
  */
-import type { Entry } from "../pi/lib/bus/entry.ts";
-import type { Runner } from "../pi/lib/process/runner.ts";
-import type { BusMessage } from "../pi/lib/render/details.ts";
-import { labelOf } from "../pi/lib/render/entry-label.ts";
+import type { Entry } from "../client/bus/entry.ts";
+import type { Runner } from "../client/process/runner.ts";
+import type { BusMessage } from "../client/render/details.ts";
+import { labelOf } from "../client/render/entry-label.ts";
 import { type ChatNames, renderText, type TextTemplates } from "./delivery-text.ts";
 
 export interface DeliveryConfig extends ChatNames {

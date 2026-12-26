@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { RunOptions } from "../../extension/pi/lib/process/runner.ts";
+import type { RunOptions } from "../../extension/client/process/runner.ts";
 import { runServer, type ServerDeps } from "../../extension/mcp/server.ts";
 import { callsTo, entry, fakeBus, type FakeBusOptions, liveStream, noSleep, until, useTempDirs } from "../fakes.ts";
 

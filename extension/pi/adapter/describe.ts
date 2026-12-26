@@ -1,5 +1,5 @@
 /** What the bare `/agent-message-bus` shows: the effective settings and the connection state, never the token. */
-import { type ConfigResult, EXTENSION_NAME } from "./config.ts";
+import { type ConfigResult, EXTENSION_NAME } from "../../client/index.ts";
 
 export function describeSettings(result: ConfigResult, status: string | undefined): string {
 	if (result.kind === "absent") return `${EXTENSION_NAME}: not configured (no "${EXTENSION_NAME}" key in settings.json, no AGENT_BUS_URL or AGENT_BUS_TOKEN)`;

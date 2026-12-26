@@ -1,6 +1,6 @@
 /** The text of a delivered entry for a chat: the template of its kind, with the names the config gives. */
 import { describe, expect, test } from "bun:test";
-import { busMessage, noticeMessage } from "../../extension/pi/lib/render/details.ts";
+import { busMessage, noticeMessage } from "../../extension/client/render/details.ts";
 import { renderText } from "../../extension/mcp/delivery-text.ts";
 import { entry } from "../fakes.ts";
 

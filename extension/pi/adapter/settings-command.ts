@@ -1,5 +1,5 @@
 /**
- * `/agent-message-bus` (`specs/pi-adapter/analysis.md` §2.3): shows the effective settings, writes one value of the
+ * `/agent-message-bus`: shows the effective settings, writes one value of the
  * extension's own key, and reloads pi, also in RPC mode where `/reload` reaches the model instead of pi.
  *
  *   /agent-message-bus                              the settings and the connection state; the token only as <set>/<unset>
@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { EXTENSION_NAME, schemaProblems, validateSettings } from "./config.ts";
+import { EXTENSION_NAME, schemaProblems, validateSettings } from "../../client/index.ts";
 
 export type SettingsCommand = { verb: "show" } | { verb: "reload" } | { verb: "set"; key: string; value: unknown; project: boolean } | { verb: "usage" };
 

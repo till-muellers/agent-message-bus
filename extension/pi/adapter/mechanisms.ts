@@ -1,10 +1,9 @@
 /**
- * How an inbox entry enters a pi session (`specs/pi-adapter/analysis.md` §4.2): the only place that knows pi's delivery
+ * How an inbox entry enters a pi session: the only place that knows pi's delivery
  * modes. pi has no aside: `steer` with `triggerTurn` steers a busy session and starts a run in an idle one, decided by
  * pi's own state at the call, so interactive sessions need no idle check. One-shot modes never start a run.
  */
-import type { DeliveryClass } from "../lib/bus/entry.ts";
-import type { SessionPhase } from "../lib/delivery/delivery-class.ts";
+import type { DeliveryClass, SessionPhase } from "../../client/index.ts";
 
 /** The options `pi.sendMessage` takes. */
 export interface PiMechanism {

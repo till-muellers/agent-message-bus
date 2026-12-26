@@ -1,11 +1,11 @@
 /**
  * `bus_wait` in omp: a local tool with the server tool's name and description and its schema without `after`; it waits
- * as the host-neutral `bus_wait` does (`pi/lib/delivery/bus-wait.ts`, `docs/design/arch/client.md` §3.4). The tool is
+ * as the host-neutral `bus_wait` does (`client/delivery/bus-wait.ts`, `docs/design/arch/client.md` §3.4). The tool is
  * `interruptible`: an entry queued for the model ends the wait with [] and reaches the model itself.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import type { RemoteTool } from "../../pi/lib/bus/client.ts";
-import { busWait, type WaitArgs, type WaitDeps, waitSchema, waitText } from "../../pi/lib/delivery/bus-wait.ts";
+import type { RemoteTool } from "../../client/bus/client.ts";
+import { busWait, type WaitArgs, type WaitDeps, waitSchema, waitText } from "../../client/delivery/bus-wait.ts";
 import { toZod } from "../bus/schema.ts";
 import { presentationOf } from "./tool-policy.ts";
 import { type ToolResult, toolResult } from "./tool-result.ts";

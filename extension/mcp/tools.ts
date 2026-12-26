@@ -3,11 +3,11 @@
  * participants, and, only when the server delivers nothing itself, acknowledge the inbox. The space is the configured
  * one: no schema has it and every call that needs it gets it filled in. A configured description replaces a tool's own.
  */
-import { errorMessage } from "../pi/lib/bus/errors.ts";
-import type { Entry } from "../pi/lib/bus/entry.ts";
-import type { JsonSchema } from "../pi/lib/bus/json-schema.ts";
-import { envelope } from "../pi/lib/render/envelope.ts";
-import { receiptText } from "../pi/lib/render/send-receipt.ts";
+import { errorMessage } from "../client/bus/errors.ts";
+import type { Entry } from "../client/bus/entry.ts";
+import type { JsonSchema } from "../client/bus/json-schema.ts";
+import { envelope } from "../client/render/envelope.ts";
+import { receiptText } from "../client/render/send-receipt.ts";
 import type { McpTool, ToolResult } from "./mcp-protocol.ts";
 
 /** Every tool the server can offer, in the order it lists them. */

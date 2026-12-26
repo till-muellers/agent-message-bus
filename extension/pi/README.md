@@ -12,11 +12,11 @@ It speaks the bus's own terms and knows nothing about any team built on it. The 
 
 ## Install
 
-Every release of this repository has a tag `pi-v<version>` (this one: `pi-v0.7.1`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
+Every release of this package has a tag `pi-v<version>` (this one: `pi-v0.8.0`) whose tree is this folder alone, so pi finds the package at the root of the clone (pi installs a git source as a whole repository). Install it into the agent directory that should have the bus, for an Orca bot the bot's own:
 
 ```sh
-pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.7.1
-pi install git:github.com/till-muellers/agent-message-bus@pi-v0.7.1      # every pi session of the user
+pi --agent-dir <bot>/.pi/agent install git:github.com/till-muellers/agent-message-bus@pi-v0.8.0
+pi install git:github.com/till-muellers/agent-message-bus@pi-v0.8.0      # every pi session of the user
 pi --agent-dir <bot>/.pi/agent list
 ```
 
@@ -25,8 +25,8 @@ The tag is pinned and never moves: to update, install the new tag with the same 
 While developing, load a checkout by path instead; this is for the machine that holds the checkout, never for deploying:
 
 ```sh
-pi -e <checkout>/extension/pi/index.ts
-pi --agent-dir <throwaway> install <checkout>/extension/pi
+pi -e <checkout>/extension/pi/index.ts                       # the sources
+pi --agent-dir <throwaway> install <checkout>/extension/pi   # the bundle, after `bun run bundle`
 ```
 
 ## Settings
@@ -97,4 +97,6 @@ No payload carries the token.
 
 ## Development
 
-The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. Changes go into [`CHANGELOG.md`](CHANGELOG.md) under `Unreleased`; the release steps (version, changelog heading, the tag in this README, the package-root tag) are in the root [README](https://github.com/till-muellers/agent-message-bus/blob/develop/README.md#releasing). Its host-neutral modules (`lib/`) are shared with the omp package at the repository root, which imports them from here. Tests are under [`tests/pi/`](https://github.com/till-muellers/agent-message-bus/tree/develop/tests/pi) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/.omp/AGENTS.md).
+pi installs this folder without the rest of the repository, so its manifest points at the committed bundle `dist/index.js`, which holds this package (`index.ts`, `adapter/`) and the client library [`extension/client/`](https://github.com/till-muellers/agent-message-bus/tree/develop/extension/client) it is built on. After a change to either, run `bun run bundle` in the repository root and commit the result; `tests/bundle.test.ts` fails while it is stale. `tests/pi/parity.test.ts` compares what the bundle registers in pi with the released version its baselines name.
+
+The package has a pi manifest only, no runtime dependencies, and the pi SDK and `typebox` as `"*"` peer and pinned dev dependencies. A change goes into [`CHANGELOG.md`](CHANGELOG.md) with the version it is released as; the release steps are in the root [README](https://github.com/till-muellers/agent-message-bus/blob/develop/README.md#releasing). Tests are under [`tests/pi/`](https://github.com/till-muellers/agent-message-bus/tree/develop/tests/pi) (`bun test tests/pi`); the repository's checks are in [`.omp/AGENTS.md`](https://github.com/till-muellers/agent-message-bus/blob/develop/.omp/AGENTS.md).

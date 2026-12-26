@@ -1,7 +1,7 @@
 /**
- * agent-message-bus for pi (`docs/design/specs/pi-adapter/analysis.md`): the messaging tools of one space under their
- * bus names, the inbox delivered into the running session (steered while busy, a new run while idle), acked once a model
- * request carried it, and `pi.events` channels for companion extensions.
+ * agent-message-bus for pi: the messaging tools of one space under their bus names, the inbox delivered into the
+ * running session (steered while busy, a new run while idle), acked once a model request carried it, and `pi.events`
+ * channels for companion extensions.
  *
  * Configured like any pi extension: the key `agent-message-bus` in pi's `settings.json` (user `<agent-dir>/`, trusted
  * project `.pi/`), read in every `session_start`; `AGENT_BUS_URL`/`AGENT_BUS_TOKEN` are the fallback. Without the key and
@@ -12,21 +12,31 @@
  * This file is wiring only.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BusError, createClient, type FetchLike } from "./lib/bus/client.ts";
-import { createContextHandler } from "./lib/context/context-handler.ts";
-import { announceInstance, answerCalls } from "./lib/delivery/bus-events.ts";
-import { abortableSleep, type InboxLoopOptions } from "./lib/delivery/inbox-loop.ts";
-import { type ConfigResult, EXTENSION_NAME, loadConfig } from "./adapter/config.ts";
+import {
+	abortableSleep,
+	announceInstance,
+	answerCalls,
+	BusError,
+	type BusSession,
+	type BusSessionDeps,
+	type ConfigResult,
+	createBusSession,
+	createClient,
+	createContextHandler,
+	EXTENSION_NAME,
+	type FetchLike,
+	loadConfig,
+} from "../client/index.ts";
 import { describeSettings } from "./adapter/describe.ts";
-import { type ProcessState, processState } from "./adapter/process-state.ts";
-import { createRuntime, type Runtime } from "./adapter/runtime.ts";
+import { createPiHost } from "./adapter/host.ts";
+import { type PiProcessState, processState } from "./adapter/process-state.ts";
 import { registerSettingsCommand } from "./adapter/settings-command.ts";
 
 export interface BusExtensionOptions {
 	fetchFn?: FetchLike;
-	sleep?: InboxLoopOptions["sleep"];
+	sleep?: BusSessionDeps["sleep"];
 	/** The process-wide state; the real one lives on `globalThis` and survives reloads. */
-	state?: ProcessState;
+	state?: PiProcessState;
 	/** The environment `$VAR` references resolve in; default `process.env`. */
 	env?: NodeJS.ProcessEnv;
 	now?: () => number;
@@ -50,30 +60,31 @@ export function createBusExtension(options: BusExtensionOptions = {}): (pi: Exte
 		const fetchFn = options.fetchFn ?? fetch;
 		const client = createClient(fetchFn);
 		let loaded: ConfigResult = { kind: "absent" };
-		let runtime: Runtime | undefined;
+		let session: BusSession | undefined;
 		let toolless = false;
 
 		// Read in session_start, never in the factory: pi.getSettings() throws while extensions load.
 		pi.on("session_start", (_event, ctx) => {
 			const report = reporter(ctx);
-			loaded = loadConfig(pi.getSettings(), state.env, env);
+			loaded = loadConfig((pi.getSettings() as Record<string, unknown>)[EXTENSION_NAME], state.env, env);
 			if (loaded.kind === "invalid") for (const problem of loaded.problems) report(problem);
 			if (loaded.kind !== "valid") return;
 			// pi configures no tool at all, built-in or extension, only in a run started with `--no-tools`, such as
 			// Orca's nightly tidy-up of a bot.
 			toolless = pi.getAllTools().length === 0;
 			if (toolless) return;
-			const sleep = options.sleep ?? abortableSleep;
-			runtime = createRuntime({ pi, ctx, config: loaded.config, client, fetchFn, sleep, state, report, now: options.now ?? Date.now });
+			const { config } = loaded;
+			const host = createPiHost(pi, ctx, config, report);
+			session = createBusSession({ config, client, fetchFn, sleep: options.sleep ?? abortableSleep, state, now: options.now ?? Date.now, host });
 		});
 		// Every model request acks the entries it carried; the context block goes first.
-		pi.on("context", createContextHandler({ consume: ids => runtime?.consume(ids), block: () => runtime?.block() }));
-		pi.on("session_shutdown", () => runtime?.stop());
+		pi.on("context", createContextHandler({ consume: ids => session?.consume(ids), block: () => session?.block() }));
+		pi.on("session_shutdown", () => session?.stop());
 		answerCalls(pi.events, async (tool, args) => {
-			if (!runtime) throw new BusError("unavailable", "the bus extension is not active");
-			return runtime.call(tool, args);
+			if (!session) throw new BusError("unavailable", "the bus extension is not active");
+			return session.call(tool, args);
 		});
-		registerSettingsCommand(pi, () => describeSettings(loaded, runtime?.status() ?? (toolless ? "inactive, this run has no tools (--no-tools)" : undefined)));
+		registerSettingsCommand(pi, () => describeSettings(loaded, session?.status() ?? (toolless ? "inactive, this run has no tools (--no-tools)" : undefined)));
 	};
 }
 
