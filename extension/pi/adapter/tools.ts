@@ -6,13 +6,13 @@
  */
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
-import { BusError, type RemoteTool } from "../lib/bus/client.ts";
-import { errorMessage } from "../lib/bus/errors.ts";
-import type { JsonSchema } from "../lib/bus/json-schema.ts";
-import type { SpaceRole } from "../lib/connection/start.ts";
-import { waitSchema, waitText } from "../lib/delivery/bus-wait.ts";
-import type { EnvelopeOptions } from "../lib/render/envelope.ts";
-import { receiptText } from "../lib/render/send-receipt.ts";
+import { BusError, type RemoteTool } from "../../client/bus/client.ts";
+import { errorMessage } from "../../client/bus/errors.ts";
+import type { JsonSchema } from "../../client/bus/json-schema.ts";
+import type { SpaceRole } from "../../client/connection/start.ts";
+import { waitSchema, waitText } from "../../client/delivery/bus-wait.ts";
+import type { EnvelopeOptions } from "../../client/render/envelope.ts";
+import { receiptText } from "../../client/render/send-receipt.ts";
 import { LEDGER, LEDGER_TOOLS, type LedgerRow, type LedgerTool, WAIT_DESCRIPTION } from "./ledger.ts";
 
 export interface BusToolDeps {

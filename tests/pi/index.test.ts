@@ -2,9 +2,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FetchLike, RemoteTool } from "../../extension/pi/lib/bus/client.ts";
-import type { Entry } from "../../extension/pi/lib/bus/entry.ts";
-import type { JsonSchema } from "../../extension/pi/lib/bus/json-schema.ts";
+import type { FetchLike, RemoteTool } from "../../extension/client/bus/client.ts";
+import type { Entry } from "../../extension/client/bus/entry.ts";
+import type { JsonSchema } from "../../extension/client/bus/json-schema.ts";
 import { LEDGER_TOOLS } from "../../extension/pi/adapter/ledger.ts";
 import { callsTo, entry, errorResponse, fakeBus, type FakeBusOptions, fakeEvents, liveStream, URL_, useTempDirs } from "../fakes.ts";
 import { type FakePi, fakePi, type FakePiOptions, freshState, load, until } from "./fake-pi.ts";

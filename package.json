@@ -38,6 +38,7 @@
 		"typecheck": "tsc --noEmit",
 		"test:gui": "bun test --cwd gui",
 		"build:gui": "bun run --cwd gui build",
+		"bundle": "bun scripts/bundle.ts",
 		"build:mcp": "bun build extension/mcp/index.ts --target node --outfile dist/mcp/agent-message-bus-mcp.js"
 	},
 	"devDependencies": {

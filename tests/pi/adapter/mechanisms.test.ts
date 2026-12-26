@@ -1,7 +1,7 @@
 /** pi's mechanism table (`specs/pi-adapter/analysis.md` §4.2, `pi-delivery.feature` rule 2). */
 import { describe, expect, test } from "bun:test";
 import { type PiMechanism, piMechanism } from "../../../extension/pi/adapter/mechanisms.ts";
-import type { SessionPhase } from "../../../extension/pi/lib/delivery/delivery-class.ts";
+import type { SessionPhase } from "../../../extension/client/delivery/delivery-class.ts";
 
 const PHASES: SessionPhase[] = ["interactive-busy", "interactive-idle", "oneshot-busy", "oneshot-idle"];
 

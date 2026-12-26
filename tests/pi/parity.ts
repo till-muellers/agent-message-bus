@@ -7,8 +7,8 @@
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fakeBus, fakeEvents, liveStream } from "../fakes.ts";
-import type { RemoteTool } from "../../extension/pi/lib/bus/client.ts";
-import type { JsonSchema } from "../../extension/pi/lib/bus/json-schema.ts";
+import type { RemoteTool } from "../../extension/client/bus/client.ts";
+import type { JsonSchema } from "../../extension/client/bus/json-schema.ts";
 
 /** By baseline: the settings that change what is registered, and the agent's role, on which the schemas depend. */
 export const SCENARIOS = {

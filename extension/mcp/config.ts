@@ -4,7 +4,7 @@
  * whose `description` replaces a tool's own. Unknown keys are refused; problems name the key, never a value.
  */
 import { readFile } from "node:fs/promises";
-import { trimUrl } from "../pi/lib/bus/credentials.ts";
+import { trimUrl } from "../client/bus/credentials.ts";
 import { type DeliveryConfig, missingEnv, usesText } from "./delivery-command.ts";
 import type { TextTemplates } from "./delivery-text.ts";
 import { TOOL_NAMES, type ToolName } from "./tools.ts";

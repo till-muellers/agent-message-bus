@@ -1,7 +1,7 @@
 /** The forwarded bus_wait in slices short enough for an idle HTTP connection (`specs/pi-adapter/analysis.md` §3.4). */
 import { describe, expect, test } from "bun:test";
 import { slicedForward } from "../../../extension/pi/adapter/inbox.ts";
-import type { WaitArgs } from "../../../extension/pi/lib/delivery/bus-wait.ts";
+import type { WaitArgs } from "../../../extension/client/delivery/bus-wait.ts";
 
 describe("slicedForward", () => {
 	test("a long wait goes to the server in slices of at most 20 s until the deadline", async () => {

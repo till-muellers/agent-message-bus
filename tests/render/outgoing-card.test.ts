@@ -1,7 +1,7 @@
 /** The transcript card of a sent message (`omp-tools.feature` "The transcript shows a sent message as an outgoing card"). */
 import { describe, expect, test } from "bun:test";
 import type { CardTheme } from "../../extension/lib/render/entry-card.ts";
-import type { SendKind } from "../../extension/pi/lib/render/send-receipt.ts";
+import type { SendKind } from "../../extension/client/render/send-receipt.ts";
 import { outgoingCard, sentMessage } from "../../extension/lib/render/outgoing-card.ts";
 import { fakeComponents, type FakeComponent } from "../fakes.ts";
 

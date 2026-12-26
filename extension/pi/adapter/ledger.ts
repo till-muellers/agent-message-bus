@@ -3,7 +3,7 @@
  * `bus_wait`, in the ledger's order, each with the MCP annotations a permission extension reads (`pi-tools.feature`).
  */
 import type { ToolAnnotations } from "@earendil-works/pi-coding-agent";
-import type { SendKind } from "../lib/render/send-receipt.ts";
+import type { SendKind } from "../../client/render/send-receipt.ts";
 
 /** What a tool does, as MCP annotations; `send` marks the tools whose result is a delivery receipt. */
 export interface LedgerRow {

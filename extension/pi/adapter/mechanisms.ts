@@ -3,8 +3,8 @@
  * modes. pi has no aside: `steer` with `triggerTurn` steers a busy session and starts a run in an idle one, decided by
  * pi's own state at the call, so interactive sessions need no idle check. One-shot modes never start a run.
  */
-import type { DeliveryClass } from "../lib/bus/entry.ts";
-import type { SessionPhase } from "../lib/delivery/delivery-class.ts";
+import type { DeliveryClass } from "../../client/bus/entry.ts";
+import type { SessionPhase } from "../../client/delivery/delivery-class.ts";
 
 /** The options `pi.sendMessage` takes. */
 export interface PiMechanism {

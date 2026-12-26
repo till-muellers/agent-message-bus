@@ -6,7 +6,7 @@
  */
 import { type Static, Type } from "typebox";
 import { Compile } from "typebox/compile";
-import { trimUrl } from "../lib/bus/credentials.ts";
+import { trimUrl } from "../../client/bus/credentials.ts";
 import { LEDGER_TOOLS, type LedgerTool } from "./ledger.ts";
 import type { BusEnvFallback } from "./process-state.ts";
 

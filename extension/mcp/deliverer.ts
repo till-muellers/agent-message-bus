@@ -4,8 +4,8 @@
  * covers every id up to the one it names, never passes an undelivered entry. A message counts as delivered only once
  * its send succeeded.
  */
-import { errorMessage } from "../pi/lib/bus/errors.ts";
-import type { BusMessage } from "../pi/lib/render/details.ts";
+import { errorMessage } from "../client/bus/errors.ts";
+import type { BusMessage } from "../client/render/details.ts";
 
 export interface DelivererDeps {
 	/** Sends one message; rejects when it was not delivered. */

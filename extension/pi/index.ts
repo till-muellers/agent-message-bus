@@ -12,10 +12,10 @@
  * This file is wiring only.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BusError, createClient, type FetchLike } from "./lib/bus/client.ts";
-import { createContextHandler } from "./lib/context/context-handler.ts";
-import { announceInstance, answerCalls } from "./lib/delivery/bus-events.ts";
-import { abortableSleep, type InboxLoopOptions } from "./lib/delivery/inbox-loop.ts";
+import { BusError, createClient, type FetchLike } from "../client/bus/client.ts";
+import { createContextHandler } from "../client/context/context-handler.ts";
+import { announceInstance, answerCalls } from "../client/delivery/bus-events.ts";
+import { abortableSleep, type InboxLoopOptions } from "../client/delivery/inbox-loop.ts";
 import { type ConfigResult, EXTENSION_NAME, loadConfig } from "./adapter/config.ts";
 import { describeSettings } from "./adapter/describe.ts";
 import { type ProcessState, processState } from "./adapter/process-state.ts";

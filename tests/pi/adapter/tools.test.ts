@@ -2,8 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import { LEDGER_TOOLS, type LedgerTool } from "../../../extension/pi/adapter/ledger.ts";
 import { type BusToolDeps, busTools, modelSchema } from "../../../extension/pi/adapter/tools.ts";
-import type { RemoteTool } from "../../../extension/pi/lib/bus/client.ts";
-import type { JsonSchema } from "../../../extension/pi/lib/bus/json-schema.ts";
+import type { RemoteTool } from "../../../extension/client/bus/client.ts";
+import type { JsonSchema } from "../../../extension/client/bus/json-schema.ts";
 
 const SEND: JsonSchema = {
 	type: "object",
@@ -75,7 +75,7 @@ describe("results", () => {
 	});
 
 	test("a bus error passes through as <code>: <message>", async () => {
-		const { BusError } = await import("../../../extension/pi/lib/bus/client.ts");
+		const { BusError } = await import("../../../extension/client/bus/client.ts");
 		const failing = async () => Promise.reject(new BusError("invalid", "cannot send a direct message to yourself"));
 		await expect(execute("bus_send_direct", failing, { to: "worker-1", body: "x" })).rejects.toThrow("invalid: cannot send a direct message to yourself");
 	});

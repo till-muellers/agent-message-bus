@@ -2,8 +2,8 @@
  * How an inbox entry enters an omp session: the only place that knows omp's delivery mechanisms. The server's
  * delivery class and the phase of the session decide the mechanism (`docs/design/arch/client.md` §3.2).
  */
-import type { DeliveryClass } from "../../pi/lib/bus/entry.ts";
-import type { SessionPhase } from "../../pi/lib/delivery/delivery-class.ts";
+import type { DeliveryClass } from "../../client/bus/entry.ts";
+import type { SessionPhase } from "../../client/delivery/delivery-class.ts";
 
 /** How omp is told to deliver a message. */
 export interface Mechanism {

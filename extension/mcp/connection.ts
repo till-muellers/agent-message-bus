@@ -1,13 +1,13 @@
 /**
- * The bus connection of the MCP server: it starts in the background (`pi/lib/connection/start.ts`: the server's
+ * The bus connection of the MCP server: it starts in the background (`client/connection/start.ts`: the server's
  * protocol, then `bus_whoami`, which must name the configured agent in the configured space), so the MCP session
  * answers at once. Until the identity is confirmed, and after the token was rejected, a bus call fails with
  * `unavailable` and the reason.
  */
-import { BusError, type BusClient, type FetchLike } from "../pi/lib/bus/client.ts";
-import type { ActiveCredentials } from "../pi/lib/bus/credentials.ts";
-import { errorMessage } from "../pi/lib/bus/errors.ts";
-import { startRuntime } from "../pi/lib/connection/start.ts";
+import { BusError, type BusClient, type FetchLike } from "../client/bus/client.ts";
+import type { ActiveCredentials } from "../client/bus/credentials.ts";
+import { errorMessage } from "../client/bus/errors.ts";
+import { startRuntime } from "../client/connection/start.ts";
 import type { McpConfig } from "./config.ts";
 
 export interface ConnectionDeps {

@@ -5,18 +5,18 @@
  * and is published on `agent-bus:entry`.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { BusClient } from "../lib/bus/client.ts";
-import type { ActiveCredentials } from "../lib/bus/credentials.ts";
-import type { Entry } from "../lib/bus/entry.ts";
-import { createAcker } from "../lib/delivery/acker.ts";
-import type { BusEvents } from "../lib/delivery/bus-events.ts";
-import { serverWait, type WaitArgs, type WaitDeps } from "../lib/delivery/bus-wait.ts";
-import type { SessionPhase } from "../lib/delivery/delivery-class.ts";
-import { createInboxLedger } from "../lib/delivery/inbox-ledger.ts";
-import type { InboxLoopOptions } from "../lib/delivery/inbox-loop.ts";
-import { createInboxRunner } from "../lib/delivery/inbox-runner.ts";
-import { createSenderReach, participantsReader } from "../lib/delivery/sender-reach.ts";
-import type { EnvelopeOptions } from "../lib/render/envelope.ts";
+import type { BusClient } from "../../client/bus/client.ts";
+import type { ActiveCredentials } from "../../client/bus/credentials.ts";
+import type { Entry } from "../../client/bus/entry.ts";
+import { createAcker } from "../../client/delivery/acker.ts";
+import type { BusEvents } from "../../client/delivery/bus-events.ts";
+import { serverWait, type WaitArgs, type WaitDeps } from "../../client/delivery/bus-wait.ts";
+import type { SessionPhase } from "../../client/delivery/delivery-class.ts";
+import { createInboxLedger } from "../../client/delivery/inbox-ledger.ts";
+import type { InboxLoopOptions } from "../../client/delivery/inbox-loop.ts";
+import { createInboxRunner } from "../../client/delivery/inbox-runner.ts";
+import { createSenderReach, participantsReader } from "../../client/delivery/sender-reach.ts";
+import type { EnvelopeOptions } from "../../client/render/envelope.ts";
 import { piMechanism } from "./mechanisms.ts";
 
 export interface PiInboxDeps {

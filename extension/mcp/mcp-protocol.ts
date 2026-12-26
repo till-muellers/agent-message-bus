@@ -2,7 +2,7 @@
  * The MCP methods a tools-only server answers (MCP 2025-06-18, older versions it also speaks): `initialize`, `ping`,
  * `tools/list` and `tools/call`; the client's notifications need no answer. Anything else is not found.
  */
-import type { JsonSchema } from "../pi/lib/bus/json-schema.ts";
+import type { JsonSchema } from "../client/bus/json-schema.ts";
 import { type Handler, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./jsonrpc.ts";
 
 /** The protocol versions the server speaks, newest first. */

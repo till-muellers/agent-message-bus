@@ -5,25 +5,25 @@
  * Every bus call, the model's and a companion's, goes through `call`, which fills in the configured space.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { BusError, type BusClient, type FetchLike, type RemoteTool } from "../lib/bus/client.ts";
-import type { ActiveCredentials } from "../lib/bus/credentials.ts";
-import type { Entry } from "../lib/bus/entry.ts";
-import { errorMessage } from "../lib/bus/errors.ts";
-import { mainBlock } from "../lib/context/context-block.ts";
-import { createGuide } from "../lib/context/guide.ts";
-import { createIdentityCache } from "../lib/context/identity-cache.ts";
-import type { ConnectionState } from "../lib/delivery/bus-events.ts";
-import { createBusEvents } from "../lib/delivery/bus-events.ts";
-import { busWait, type WaitArgs } from "../lib/delivery/bus-wait.ts";
-import { phaseOf } from "../lib/delivery/delivery-class.ts";
-import type { InboxLoopOptions } from "../lib/delivery/inbox-loop.ts";
-import { labelOf } from "../lib/render/entry-label.ts";
+import { BusError, type BusClient, type FetchLike, type RemoteTool } from "../../client/bus/client.ts";
+import type { ActiveCredentials } from "../../client/bus/credentials.ts";
+import type { Entry } from "../../client/bus/entry.ts";
+import { errorMessage } from "../../client/bus/errors.ts";
+import { mainBlock } from "../../client/context/context-block.ts";
+import { createGuide } from "../../client/context/guide.ts";
+import { createIdentityCache } from "../../client/context/identity-cache.ts";
+import type { ConnectionState } from "../../client/delivery/bus-events.ts";
+import { createBusEvents } from "../../client/delivery/bus-events.ts";
+import { busWait, type WaitArgs } from "../../client/delivery/bus-wait.ts";
+import { phaseOf } from "../../client/delivery/delivery-class.ts";
+import type { InboxLoopOptions } from "../../client/delivery/inbox-loop.ts";
+import { labelOf } from "../../client/render/entry-label.ts";
 import type { BusConfig } from "./config.ts";
 import { piLines } from "./host-lines.ts";
 import { createPiInbox, type PiInbox } from "./inbox.ts";
 import { isLedgerTool } from "./ledger.ts";
 import type { ProcessState } from "./process-state.ts";
-import { type SpaceRole, startRuntime, TOKEN_REJECTED } from "../lib/connection/start.ts";
+import { type SpaceRole, startRuntime, TOKEN_REJECTED } from "../../client/connection/start.ts";
 import { busTools, refuseSpace } from "./tools.ts";
 
 export interface RuntimeDeps {

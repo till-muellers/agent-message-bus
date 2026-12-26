@@ -4,7 +4,7 @@
  *
  * This file is wiring only: the process's real I/O, network and child processes.
  */
-import { spawnRunner } from "../pi/lib/process/runner.ts";
+import { spawnRunner } from "../client/process/runner.ts";
 import { runServer } from "./server.ts";
 import { inputLines } from "./stdin-lines.ts";
 

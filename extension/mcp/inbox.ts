@@ -1,17 +1,17 @@
 /**
- * The inbox of the MCP server (`pi/lib/delivery/`): the agent's inbox stream fills one inbox ledger, which hands every
+ * The inbox of the MCP server (`client/delivery/`): the agent's inbox stream fills one inbox ledger, which hands every
  * new entry over as its envelope; the deliverer sends it with the delivery command, and only a delivered entry counts as
  * consumed, which moves the ledger's ack. A replayed entry the ledger already handed over is skipped, so an entry is
  * delivered once per process. The server delivers whenever an entry arrives: there is no busy phase to hold posts in.
  */
-import { BusError, type BusClient } from "../pi/lib/bus/client.ts";
-import type { ActiveCredentials } from "../pi/lib/bus/credentials.ts";
-import { createAcker } from "../pi/lib/delivery/acker.ts";
-import { createInboxLedger } from "../pi/lib/delivery/inbox-ledger.ts";
-import type { InboxLoopOptions } from "../pi/lib/delivery/inbox-loop.ts";
-import { createInboxRunner } from "../pi/lib/delivery/inbox-runner.ts";
-import { createSenderReach, participantsReader } from "../pi/lib/delivery/sender-reach.ts";
-import type { BusMessage } from "../pi/lib/render/details.ts";
+import { BusError, type BusClient } from "../client/bus/client.ts";
+import type { ActiveCredentials } from "../client/bus/credentials.ts";
+import { createAcker } from "../client/delivery/acker.ts";
+import { createInboxLedger } from "../client/delivery/inbox-ledger.ts";
+import type { InboxLoopOptions } from "../client/delivery/inbox-loop.ts";
+import { createInboxRunner } from "../client/delivery/inbox-runner.ts";
+import { createSenderReach, participantsReader } from "../client/delivery/sender-reach.ts";
+import type { BusMessage } from "../client/render/details.ts";
 import { createDeliverer } from "./deliverer.ts";
 
 export interface McpInboxDeps {
