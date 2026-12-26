@@ -23,6 +23,8 @@ export interface SessionInboxDeps {
 	/** The error a call without credentials fails with. */
 	notActive(): Error;
 	warn(message: string): void;
+	/** Another session holds the inbox stream; the text says which agent's. */
+	conflict(warning: string): void;
 	envelope: EnvelopeOptions;
 	/** The stream opened, another session holds it, or it is tried again. */
 	connection(state: ConnectionState): void;
@@ -89,6 +91,7 @@ export function createSessionInbox(deps: SessionInboxDeps): SessionInbox {
 			if (state === "connected") deps.opened();
 			deps.connection(state);
 		},
+		onConflict: deps.conflict,
 		onRejected: deps.rejected,
 	});
 	return {
